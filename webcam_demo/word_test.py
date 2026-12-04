@@ -12,10 +12,11 @@ class WordTest:
         self.target = target
         self.trials = trials
         self.seconds = seconds
-        self.output_dir = Path(output_dir)
         self.camera_index = camera_index
         self.threshold = threshold
-        self.path = self.output_dir / f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_word_test.csv"
+        self.path = None
+        if output_dir is not None:
+            self.path = Path(output_dir) / f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_word_test.csv"
         self.results = []
         self.samples = []
         self.starts_at = None
@@ -79,13 +80,14 @@ class WordTest:
             'camera': self.camera_index, 'window_seconds': self.seconds,
             'threshold': self.threshold, 'captured_frames': len(self.samples),
         }
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        new_file = not self.path.exists()
-        with self.path.open('a', encoding='utf-8-sig', newline='') as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(row))
-            if new_file:
-                writer.writeheader()
-            writer.writerow(row)
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            new_file = not self.path.exists()
+            with self.path.open('a', encoding='utf-8-sig', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(row))
+                if new_file:
+                    writer.writeheader()
+                writer.writerow(row)
         self.results.append(row)
         self.samples = []
         return row

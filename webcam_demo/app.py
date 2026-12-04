@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import os
+import sys
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import mediapipe as mp
@@ -25,6 +28,20 @@ def print_category(category, classes):
     print(f"{category} | {title} | {len(words)} คำ | {', '.join(words) or '—'}", flush=True)
 
 
+@contextmanager
+def quiet_webcam_stderr():
+    # MediaPipe writes native diagnostics directly to stderr.
+    fd = sys.stderr.fileno()
+    with open(os.devnull, 'w') as quiet:
+        original = os.dup(fd)
+        try:
+            os.dup2(quiet.fileno(), fd)
+            yield
+        finally:
+            os.dup2(original, fd)
+            os.close(original)
+
+
 def create_window(parser, ui, capture, session):
     # CLI checks must also work when Windows blocks the optional Tk DLLs.
     if ui != 'opencv':
@@ -34,7 +51,8 @@ def create_window(parser, ui, capture, session):
         except Exception as exc:
             if ui == 'tk':
                 parser.exit(1, f'Tk window unavailable: {exc}\nUse --ui opencv for the webcam window.\n')
-            print(f'Tk window unavailable: {exc}\nUsing the OpenCV webcam window.', flush=True)
+            if not session.score_only:
+                print(f'Tk window unavailable: {exc}\nUsing the OpenCV webcam window.', flush=True)
     from opencv_ui import OpenCVWebcamApp
     return OpenCVWebcamApp(capture, session)
 
@@ -53,6 +71,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--category', choices=CATEGORIES, help='Recognize only words from this category')
     mode.add_argument('--target', help='Thai target word or exact sign_id for one-word testing')
+    parser.add_argument('--score-only', action='store_true',
+                        help='Print only the target score per valid webcam trial, without saving CSV')
     parser.add_argument('--trials', type=int, default=10, help='Number of separately recorded target trials')
     parser.add_argument('--results-dir', type=Path, default=APP_DIR / 'sessions')
     args = parser.parse_args()
@@ -60,6 +80,8 @@ def main():
         parser.error('--window-seconds must be between 0.5 and 10')
     if args.trials < 1:
         parser.error('--trials must be at least 1')
+    if args.score_only and (not args.target or args.self_check or args.list_words or args.list_categories):
+        parser.error('--score-only requires --target in webcam mode')
 
     metadata = json.loads((args.model_dir / 'metadata.json').read_text(encoding='utf-8'))
     catalog = SignCatalog(metadata)
@@ -93,9 +115,10 @@ def main():
         return
 
     if target is not None:
-        test = WordTest(target, args.trials, args.window_seconds, args.results_dir,
+        output_dir = None if args.score_only else args.results_dir
+        test = WordTest(target, args.trials, args.window_seconds, output_dir,
                         args.camera, metadata['confidence_threshold'])
-        session = WordTestSession(predictor, test)
+        session = WordTestSession(predictor, test, score_only=args.score_only)
     else:
         category_sign_ids = None
         if args.category:
@@ -104,9 +127,10 @@ def main():
         session = LiveRecognitionSession(predictor, args.window_seconds, category_sign_ids)
 
     window = create_window(parser, args.ui, WebcamCapture(args.camera), session)
-    if target is not None:
+    if target is not None and not args.score_only:
         print(f"ทดสอบคำ {target['thai']} ({target['sign_id']}) จำนวน {args.trials} รอบ กด Space เพื่อเริ่ม", flush=True)
-    window.run()
+    with quiet_webcam_stderr() if args.score_only else nullcontext():
+        window.run()
 
 
 if __name__ == '__main__':

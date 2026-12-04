@@ -32,8 +32,11 @@ class OpenCVWebcamApp(WebcamApp):
         if target is not None:
             lines.append(f"Target: {target['thai']}")
         view = self._session.view
-        lines.extend((view.word, view.confidence, view.sign_id, view.status, view.timing,
-                      view.test_result, view.test_summary))
+        if self._session.score_only:
+            lines.extend((view.status, view.test_result))
+        else:
+            lines.extend((view.word, view.confidence, view.sign_id, view.status, view.timing,
+                          view.test_result, view.test_summary))
         for text in lines:
             # Wrap by rendered width, including Thai text without spaces.
             for paragraph in text.split('\n'):

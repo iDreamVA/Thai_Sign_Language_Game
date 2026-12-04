@@ -21,6 +21,8 @@ class RecognitionStatus:
 
 
 class RecognitionSession(ABC):
+    score_only = False
+
     def __init__(self, predictor, seconds, target=None):
         self._predictor = predictor
         self.seconds = seconds
@@ -120,10 +122,12 @@ class LiveRecognitionSession(RecognitionSession):
 
 
 class WordTestSession(RecognitionSession):
-    def __init__(self, predictor, word_test):
+    def __init__(self, predictor, word_test, *, score_only=False):
         super().__init__(predictor, word_test.seconds, word_test.target)
         self._word_test = word_test
-        self.view.test_summary = word_test.summary()
+        self.score_only = score_only
+        if not self.score_only:
+            self.view.test_summary = word_test.summary()
 
     def reset(self, now):
         test = self._word_test
@@ -154,9 +158,14 @@ class WordTestSession(RecognitionSession):
         test = self._word_test
         prediction = test.predict(self._predictor)
         row = test.save_result(prediction)
+        score = f"{row['target_probability'] * 100:.1f}%"
+        if self.score_only:
+            self.view.test_result = score
+            print(score, flush=True)
+            return
         self._show_prediction(prediction)
         verdict = 'ตรงคำเป้าหมาย' if row['matched'] else 'ทายไม่ตรงคำเป้าหมาย'
-        self.view.test_result = f"{verdict}\nคะแนนคำเป้าหมาย {row['target_probability'] * 100:.1f}%"
+        self.view.test_result = f'{verdict}\nคะแนนคำเป้าหมาย {score}'
         self.view.test_summary = test.summary()
         self.view.status = 'บันทึกผลรอบนี้แล้ว กด Space เพื่อทดสอบรอบถัดไป'
         print(f"รอบ {row['trial']}/{test.trials} | เป้าหมาย {row['target_thai']} | "

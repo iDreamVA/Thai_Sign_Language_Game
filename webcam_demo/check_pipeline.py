@@ -2,6 +2,8 @@
 
 import csv
 import tempfile
+from contextlib import redirect_stdout
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -81,6 +83,30 @@ def check_live_session(coordinates, target):
     assert session.view.status == 'ยกมือแล้วเริ่มทำท่าใหม่'
 
 
+def check_score_only(target, class_count, image, landmarks):
+    test = WordTest(target, 3, 0.5, None, 0, 0)
+    predictor = Mock()
+    session = WordTestSession(predictor, test, score_only=True)
+    output = StringIO()
+    with redirect_stdout(output):
+        for now, probability in ((0, 0), (3, 0.234), (6, 1)):
+            scores = [0.0] * class_count
+            scores[0] = 1 - probability
+            scores[target['index']] = probability
+            matched = probability == 1
+            sign_id = target['sign_id'] if matched else 'null_act'
+            predictor.predict_landmarks.return_value = {
+                'sign_id': sign_id, 'thai': target['thai'] if matched else 'ไม่พบรูปท่า',
+                'raw_sign_id': sign_id, 'raw_confidence': max(scores),
+                'rejected_low_confidence': False, 'probabilities': scores,
+            }
+            session.reset(now)
+            session.update(CapturedFrame(image, now + 1.5, landmarks))
+            session.update(CapturedFrame(image, now + 2, landmarks))
+    assert output.getvalue().splitlines() == ['0.0%', '23.4%', '100.0%']
+    assert session.view.test_result == '100.0%' and test.complete and test.path is None
+
+
 def main():
     result = SimpleNamespace(left_hand_landmarks=landmark_list(21), right_hand_landmarks=None,
                              pose_landmarks=landmark_list(33), face_landmarks=landmark_list(468))
@@ -113,6 +139,7 @@ def main():
     ]
     target = catalog.resolve_target('ขอบคุณ')
     assert target['sign_id'] == 'ขอบคุณ_เปิดมือสองข้าง'
+    check_score_only(target, len(predictor.metadata['classes']), image, result)
     try:
         catalog.resolve_target('ฉัน')
     except ValueError:
@@ -167,6 +194,7 @@ def main():
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
     print('PASS: category coverage, both variants of ฉัน, and exclusion of the null class')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
+    print('PASS: score-only trials print only the target score from 0.0% to 100.0%')
     print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')
 
 

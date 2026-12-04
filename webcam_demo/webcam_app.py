@@ -25,7 +25,7 @@ class WebcamApp(ABC):
         frame = self._capture.read()
         self._session.update(frame)
         self._display(frame)
-        if not self._preview_shown:
+        if not self._session.score_only and not self._preview_shown:
             height, width = frame.image.shape[:2]
             print(f'Webcam active: {width}x{height}, MediaPipe processed, {preview_name} displayed', flush=True)
             self._preview_shown = True
