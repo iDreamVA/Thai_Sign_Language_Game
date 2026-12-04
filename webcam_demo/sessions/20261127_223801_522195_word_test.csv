@@ -1,0 +1,3 @@
+﻿trial,timestamp,target_sign_id,target_thai,predicted_sign_id,predicted_thai,raw_sign_id,top_confidence,target_probability,matched,rejected_low_confidence,camera,window_seconds,threshold,captured_frames
+1,2026-11-27T22:38:13.300083+07:00,ขอโทษ_อายุเท่ากันหรือน้อยกว่า,ขอโทษ,วันนี้_var_1,วันนี้,วันนี้_var_1,0.18809962272644043,0.16336138546466827,0,0,0,2.0,0.0,19
+2,2026-11-27T22:38:30.108996+07:00,ขอโทษ_อายุเท่ากันหรือน้อยกว่า,ขอโทษ,ขอโทษ_อายุเท่ากันหรือน้อยกว่า,ขอโทษ,ขอโทษ_อายุเท่ากันหรือน้อยกว่า,0.3864745497703552,0.3864745497703552,1,0,0,2.0,0.0,20
