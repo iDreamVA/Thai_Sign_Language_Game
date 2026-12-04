@@ -1,0 +1,2 @@
+﻿trial,timestamp,target_sign_id,target_thai,predicted_sign_id,predicted_thai,raw_sign_id,top_confidence,target_probability,matched,rejected_low_confidence,camera,window_seconds,threshold,captured_frames
+1,2026-12-04T09:56:58.613979+07:00,ขอบคุณ_เปิดมือสองข้าง,ขอบคุณ,ขอบคุณ_เปิดมือสองข้าง,ขอบคุณ,ขอบคุณ_เปิดมือสองข้าง,0.3168903589248657,0.3168903589248657,1,0,0,2.0,0.0,20
