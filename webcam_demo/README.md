@@ -1,4 +1,4 @@
-# ทดลองเว็บแคมภาษามือไทย
+# Test Webcam Thai Sign Language
 
 เปิดโฟลเดอร์นี้ใน VS Code แล้วเลือก Python interpreter เป็น `.venv/Scripts/python.exe` กด F5 เพื่อรันด้วย launch configuration ที่เตรียมไว้ (ใช้ส่วนขยาย Python และ Python Debugger ของ VS Code)
 รันใน PowerShell จากโฟลเดอร์นี้
@@ -15,7 +15,7 @@
 .\.venv\Scripts\python.exe app.py --camera 1 --window-seconds 3
 ```
 
-โฟลเดอร์ `model` มี TorchScript กับ metadata ที่คัดลอกจากโมเดล TSL-51 ของโปรเจกต์ รองรับ 52 คลาส รายชื่อคำดูใน `model/metadata.json` ถ้าเปลี่ยนโมเดลให้ใช้ไฟล์ทั้งคู่จากการส่งออกครั้งเดียวกัน พร้อมโค้ด preprocessing ที่ตรงกัน หรือระบุ `--model-dir` ไปยัง bundle อื่น
+โฟลเดอร์ `model` มี TorchScript ของ Plain LSTM โหมด `geometry_motion` รองรับ 52 คลาส รายชื่อคำดูใน `model/metadata.json` ค่าเริ่มต้นของเดโมใช้ 48 เฟรมและ threshold `0.0` หากต้องการใช้ค่าจากการประเมิน 30 เฟรมและ threshold `0.15` ให้ระบุ `--model-dir ..\bundle\tsl51_plain_lstm_bundle` [รายละเอียดโมเดล](../bundle/README.md)
 
 ## เฟส 2 สแกนตามหมวดคำศัพท์
 
@@ -68,15 +68,15 @@
 
 สัดส่วนตรงคำเป้าหมายจากการทำคำนั้นซ้ำแสดงการตรวจพบคำในเงื่อนไขที่ทดลอง การประเมิน precision/F1 ต้องมีทั้งคำนี้ คำอื่น และช่วงพัก เพื่อวัดการทายคำนี้ผิดโอกาสด้วย ทดลองหลายผู้เซ็น แสงและระยะกล้องต่างกัน และเก็บแต่ละคำจำนวนใกล้เคียงกันเพื่อประเมินการใช้งานจริง
 
-ตรวจผลเดิมครบทุกคำ พร้อมดูคำที่สับสนบ่อย
+ตรวจผลชุดทดสอบของ Plain LSTM ครบทุกคำ พร้อมดูคำที่สับสนบ่อย
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 review_model.py
+.\.venv\Scripts\python.exe -X utf8 review_model.py --bundle ..\bundle\tsl51_plain_lstm_bundle --output .\reports\plain_lstm_word_report.csv
 ```
 
-รายงานจะอยู่ใน `reports/model_word_report.csv` คอลัมน์ recall คือสัดส่วนคลิปของคำนั้นที่ทายถูก ส่วน precision คือสัดส่วนที่ถูกเมื่อโมเดลทายเป็นคำนั้น F1 สรุปสองค่านี้ ผลเดิมมาจากชุด user_sign ของ TSL-51 ซึ่งมีผู้เซ็นหนึ่งคนและส่วนใหญ่ประมาณ 10 คลิปต่อคำ
+รายงานจะอยู่ใน `reports/plain_lstm_word_report.csv` คอลัมน์ recall คือสัดส่วนคลิปของคำนั้นที่ทายถูก ส่วน precision คือสัดส่วนที่ถูกเมื่อโมเดลทายเป็นคำนั้น F1 สรุปสองค่านี้ ชุดทดสอบ `tsl51_user` มี 391 คลิปจากผู้เซ็นคนเดียว โมเดลได้ accuracy 53.20% เมื่อใช้ threshold `0.15` [ผลการประเมิน](../bundle/tsl51_plain_lstm_bundle/metrics.json)
 
-เปอร์เซ็นต์บนจอคือ softmax confidence ของคำที่โมเดลเลือก คะแนนความถูกต้องของการทำท่าต้องมีข้อมูลอ้างอิงหรือเกณฑ์คุณภาพท่าเพิ่มเติม ผลทดสอบโมเดลเดิมกับผู้เซ็นในชุดทดสอบมี accuracy ประมาณ 53.75% ผลผ่านเว็บแคมขึ้นกับแสง มุมกล้อง ผู้เซ็น และการตัดช่วงท่า โมเดลนี้เรียนจากคลิปทีละคำ จึงให้ทำทีละท่าสำหรับการทดลอง
+เปอร์เซ็นต์บนจอคือ softmax confidence ของคำที่โมเดลเลือก คะแนนความถูกต้องของการทำท่าต้องมีข้อมูลอ้างอิงหรือเกณฑ์คุณภาพท่าเพิ่มเติม ผลผ่านเว็บแคมขึ้นกับแสง มุมกล้อง ผู้เซ็น และการตัดช่วงท่า โมเดลนี้เรียนจากคลิปทีละคำ จึงให้ทำทีละท่าสำหรับการทดลอง
 
 ภาพพรีวิวกลับซ้ายขวาเพื่อดูเหมือนกระจก การสกัด landmark และทำนายใช้ภาพต้นฉบับ โปรแกรมประมวลผลภาพในเครื่อง ภาพอยู่ในหน่วยความจำระหว่างเปิดโปรแกรม
 
@@ -100,7 +100,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 
 ## จุด landmark ที่ส่งเข้าโมเดล
 
-ใช้โค้ด `tsl_preprocess.py` และ `tsl_inference.py` ของ bundle เดิม เรียงจุด 54 จุดตาม metadata เป็นมือซ้าย 21 จุด มือขวา 21 จุด pose 11–16 และใบหน้า 105, 70, 300, 334, 61, 291 ตามลำดับในคำอธิบายชุดข้อมูล ถ้าจับจุดไม่ได้ใช้ NaN แล้วแปลงเป็น 48 เฟรม × 216 features แบบเดียวกับตอนเทรน
+ใช้ `tsl_preprocess.py` และ `tsl_inference.py` เรียงจุด 54 จุดตาม metadata เป็นมือซ้าย 21 จุด มือขวา 21 จุด pose 11–16 และใบหน้า 105, 70, 300, 334, 61, 291 ตามลำดับในคำอธิบายชุดข้อมูล ถ้าจับจุดไม่ได้ใช้ NaN แล้วแปลงเป็น 216 ฟีเจอร์ต่อเฟรม โดยใช้จำนวนเฟรมจาก metadata ของโมเดลที่เลือก
 
 อ้างอิง [TSL-51 landmark extraction](https://huggingface.co/datasets/Namonpas/thai-sign-language-tsl51/blob/main/README.md#landmark-extraction-mediapipe) และ [MediaPipe Holistic](https://chuoling.github.io/mediapipe/solutions/holistic.html)
 

@@ -1,12 +1,12 @@
 # Thai Sign Language Game
 
-โปรเจกต์ทดลองรู้จำคำภาษามือไทยผ่านเว็บแคม ใช้ MediaPipe จับจุดบนร่างกายและโมเดล LSTM จำแนก 52 คลาสจากชุดข้อมูล TSL‑51 (51 รูปท่าและคลาส `null_act`) โมเดลที่เทรนแล้วอยู่ในโปรเจกต์ เปิดกล้องและทดสอบได้ด้วย CPU โดยใช้ชุดข้อมูล TSL‑51 เพิ่มเฉพาะตอนเทรนใหม่
+โปรเจกต์ทดลองรู้จำคำภาษามือไทยผ่านเว็บแคม ใช้ MediaPipe จับจุดบนร่างกายและ LSTM ชั้นเดียวแบบทิศทางเดียว โหมด `geometry_motion` จำแนก 52 คลาสจากชุดข้อมูล TSL‑51 (51 รูปท่าและคลาส `null_act`) โมเดลที่เทรนแล้วอยู่ในโปรเจกต์ เปิดกล้องและทดสอบได้ด้วย CPU โดยดาวน์โหลดชุดข้อมูล TSL‑51 เพิ่มเฉพาะตอนเทรนใหม่
 
 ## 1. ดาวน์โหลดโปรเจกต์
 
 คู่มือนี้ใช้ **Windows 10/11 แบบ x64 (Intel/AMD)** และ **PowerShell** เตรียมอินเทอร์เน็ตสำหรับติดตั้งครั้งแรกและเว็บแคมสำหรับโหมดกล้อง
 
-วิธีเร็วที่สุดคือเปิดหน้า [Thai Sign Language Game บน GitHub](https://github.com/iDreamVA/Thai_Sign_Language_Game) กด **Code → Download ZIP** แตกไฟล์ แล้วเปิด PowerShell ในโฟลเดอร์ที่มี `webcam_demo` และ `tsl51_lstm_bundle` อยู่ด้วยกัน
+วิธีเร็วที่สุดคือเปิดหน้า [Thai Sign Language Game บน GitHub](https://github.com/iDreamVA/Thai_Sign_Language_Game) กด **Code → Download ZIP** แตกไฟล์ แล้วเปิด PowerShell ในโฟลเดอร์หลักที่มี `webcam_demo`, `bundle` และ `train_colab`
 
 ถ้าจะใช้ `git clone` ให้ติดตั้ง [Git for Windows](https://git-scm.com/install/windows) ก่อน หากมี Git อยู่แล้วให้ข้ามคำสั่งติดตั้ง
 
@@ -37,12 +37,12 @@ winget install --id astral-sh.uv --exact --source winget
 uv --version
 uv python install 3.11
 uv venv --python 3.11 --managed-python .\webcam_demo\.venv
-uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\webcam_demo\requirements.txt matplotlib scikit-learn
+uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\webcam_demo\requirements.txt
 uv pip check --python .\webcam_demo\.venv\Scripts\python.exe
 .\webcam_demo\.venv\Scripts\python.exe -c "import sys, platform; print(sys.version.split()[0], platform.machine())"
 ```
 
-บรรทัดสุดท้ายควรแสดง `3.11.x AMD64` โดย `AMD64` คือชื่อสถาปัตยกรรม x64 ทั้งบน Intel และ AMD ไฟล์ [`requirements.txt`](webcam_demo/requirements.txt) ระบุเวอร์ชัน MediaPipe `0.10.21`, NumPy `1.26.4`, OpenCV Contrib `4.11.0.86`, Pillow `11.3.0` และ PyTorch `2.7.1` ส่วน `matplotlib` และ `scikit-learn` ใช้สร้างกราฟผลโมเดล คำสั่งด้านล่างเรียก Python ใน `.venv` โดยตรง จึงใช้ได้ทันทีเมื่อเปิด Terminal ใหม่ที่โฟลเดอร์หลัก
+บรรทัดสุดท้ายควรแสดง `3.11.x AMD64` โดย `AMD64` คือชื่อสถาปัตยกรรม x64 ทั้งบน Intel และ AMD ไฟล์ [`requirements.txt`](webcam_demo/requirements.txt) ระบุเวอร์ชัน MediaPipe `0.10.21`, NumPy `1.26.4`, OpenCV Contrib `4.11.0.86`, Pillow `11.3.0` และ PyTorch `2.7.1` คำสั่งด้านล่างเรียก Python ใน `.venv` โดยตรง จึงใช้ได้ทันทีเมื่อเปิด Terminal ใหม่ที่โฟลเดอร์หลัก
 
 <details>
 <summary>ติดตั้งด้วย Python และ pip โดยตรง</summary>
@@ -53,7 +53,7 @@ uv pip check --python .\webcam_demo\.venv\Scripts\python.exe
 py -3.11 --version
 py -3.11 -m venv .\webcam_demo\.venv
 .\webcam_demo\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\webcam_demo\.venv\Scripts\python.exe -m pip install -r .\webcam_demo\requirements.txt matplotlib scikit-learn
+.\webcam_demo\.venv\Scripts\python.exe -m pip install -r .\webcam_demo\requirements.txt
 .\webcam_demo\.venv\Scripts\python.exe -m pip check
 ```
 
@@ -96,31 +96,39 @@ py -3.11 -m venv .\webcam_demo\.venv
 # ใช้กล้องตัวที่สอง จับท่า 3 วินาที และเปิดหน้าต่าง OpenCV
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --camera 1 --window-seconds 3 --ui opencv
 
-# ตรวจโมเดลจาก bundle ที่ระบุ ก่อนนำมาใช้กับกล้อง
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --model-dir .\tsl51_lstm_bundle --self-check
+# ตรวจโมเดล Plain LSTM ด้วยค่าจากการประเมินใน bundle
+.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --model-dir .\bundle\tsl51_plain_lstm_bundle --self-check
 
-# สร้างรายงานรายคำจากผลทดสอบเดิม
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\review_model.py
+# เปิดกล้องด้วยค่าจาก bundle เดียวกัน
+.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --model-dir .\bundle\tsl51_plain_lstm_bundle
 
-# สร้างกราฟผลการเทรนและประเมินโมเดล
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\plot_tsl_metrics.py .\tsl51_lstm_bundle
+# สร้างรายงานรายคำจากผลทดสอบ Plain LSTM
+.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\review_model.py --bundle .\bundle\tsl51_plain_lstm_bundle --output .\webcam_demo\reports\plain_lstm_word_report.csv
 ```
 
 - หมวดที่ใช้กับ `--category` มี `greetings`, `family`, `questions`, `daily`, `feelings` และ `other`
-- ในโหมด `--target` กด `Space` เพื่อเริ่มแต่ละรอบ โปรแกรมให้เตรียมตัว 1.5 วินาที แล้วเก็บภาพ 2 วินาทีตามค่าเริ่มต้น ใช้ `sign_id` เต็มเมื่อคำหนึ่งมีหลายรูปท่า ผลอยู่ใน `webcam_demo/sessions/*_word_test.csv`
+- ในโหมด `--target` กด `Space` เพื่อเริ่มแต่ละรอบ โปรแกรมให้เตรียมตัว 1.5 วินาที แล้วเก็บภาพ 2 วินาที ใช้ `--trials` เพื่อเปลี่ยนจากค่าเริ่มต้น 10 รอบ และใช้ `sign_id` เต็มเมื่อคำหนึ่งมีหลายรูปท่า ผลอยู่ใน `webcam_demo/sessions/*_word_test.csv`
 - ค่าเริ่มต้นของกล้องคือ `--camera 0` และ `--ui auto` ซึ่งจะใช้ OpenCV หากเปิด Tk ไม่ได้ `--window-seconds` ตั้งได้ตั้งแต่ `0.5` ถึง `10`
-- `review_model.py` เขียนรายงานที่ `webcam_demo/reports/model_word_report.csv` ใช้ `--output` เมื่อต้องการชื่อไฟล์อื่น หรือ `--bundle` เมื่ออ่านผลจาก bundle อื่น
-- `plot_tsl_metrics.py` บันทึก PNG และ PDF ใน `tsl51_lstm_bundle/plots/` และอาจเขียนทับกราฟเดิม เพิ่ม `--show` หากต้องการเปิดกราฟบนจอด้วย
+- ระบุ `--bundle` ให้ `review_model.py` ตามตัวอย่างเพื่ออ่านผลจากตำแหน่งปัจจุบัน ตัวอย่างเขียนรายงานใหม่ที่ `webcam_demo/reports/plain_lstm_word_report.csv`
 - `--model-dir` ต้องชี้ไปยังโฟลเดอร์ที่มี `model.torchscript.pt` และ `metadata.json` จากการ export ครั้งเดียวกัน โมเดลต้องใช้การเตรียม landmark แบบเดียวกับตัวเว็บแคม
 
 รายละเอียดโหมดกล้องและการอ่านผลอยู่ใน [คู่มือ webcam_demo](webcam_demo/README.md)
 
-## 5. เทรนโมเดลใหม่ใน Google Colab (เดียเทรนไว้แล้ว)
+## 5. โมเดลและผลการเทรนปัจจุบัน
 
-1. เลือก [`train_tsl51_lstm_colab.ipynb`](train_tsl51_lstm_colab.ipynb) สำหรับเทรน Bi-LSTM หรือ [`train_tsl51_plain_lstm_colab.ipynb`](train_tsl51_plain_lstm_colab.ipynb) สำหรับเปรียบเทียบฟีเจอร์สามแบบใน LSTM
-2. อัปโหลดไฟล์ที่เลือกใน [Google Colab](https://colab.research.google.com/) เลือก **Runtime → Change runtime type → GPU** แล้วกด **Run all**
+เดโมและ bundle ใช้ไฟล์ TorchScript ตัวเดียวกัน การเปิดกล้องตามข้อ 3 ใช้ metadata ของเดโมที่เตรียมอินพุต 48 เฟรมและ threshold `0.0` ส่วน `--model-dir` ในข้อ 4 ใช้ metadata ของ bundle ที่เตรียมอินพุต 30 เฟรมและ threshold `0.15` ซึ่งเป็นค่าที่ใช้สรุปผลการประเมินด้านล่าง
+
+บนชุดทดสอบ `tsl51_user` จำนวน 391 คลิป รุ่น `geometry_motion` ได้ accuracy **53.20%** และ macro-F1 **52.84%** ที่ threshold `0.15` ดู [รายละเอียดโมเดลและไฟล์ผลประเมิน](bundle/README.md)
+
+- ผลรวมการเทรนและ calibration [results.png](bundle/tsl51_plain_lstm_bundle/results.png)
+- กราฟ train/validation ของแต่ละโหมด [coordinates](bundle/tsl51_plain_lstm_bundle/coordinates_history.png) · [geometry](bundle/tsl51_plain_lstm_bundle/geometry_history.png) · [geometry_motion](bundle/tsl51_plain_lstm_bundle/geometry_motion_history.png)
+
+## 6. เทรนโมเดลใหม่ใน Google Colab (เดียเทรนไว้แล้ว)
+
+1. ดาวน์โหลด [`train_tsl51_plain_lstm_colab.ipynb`](train_colab/train_tsl51_plain_lstm_colab.ipynb) จาก `train_colab` Notebook นี้เทรนและเปรียบเทียบฟีเจอร์ `coordinates`, `geometry` และ `geometry_motion`
+2. อัปโหลดไฟล์ใน [Google Colab](https://colab.research.google.com/) เลือก **Runtime → Change runtime type → GPU** ตั้งค่าตามข้อ 3–4 หากจำเป็น แล้วกด **Run all**
 3. ค่า `DOWNLOAD_TSL51 = "training"` จะดาวน์โหลดเฉพาะข้อมูลที่ใช้เทรนและวัดผลให้อัตโนมัติ ถ้ามีข้อมูลอยู่แล้ว ให้ตั้งเป็น `"local"` และชี้ `TSL51_DIR` ไปยังโฟลเดอร์ที่มี `metadata/` และ `landmarks/` [ไฟล์และเงื่อนไขชุดข้อมูล TSL‑51](https://huggingface.co/datasets/Namonpas/thai-sign-language-tsl51/blob/main/README.md)
-4. เมื่อรันเสร็จ ดูพาธ ZIP จากผลของเซลล์ export แล้วดาวน์โหลดจากแถบ **Files** ของ Colab หรือเปลี่ยน `DOWNLOAD_BUNDLE = True` แล้วรันเซลล์ดาวน์โหลด หากต้องการบันทึกลง Google Drive ให้ตั้ง `SAVE_TO_DRIVE = True` ในเซลล์ตั้งค่าก่อนรันและอนุญาตให้ Colab เข้าถึง Drive
+4. หากต้องการบันทึกลง Google Drive ให้ตั้ง `SAVE_TO_DRIVE = True` ในเซลล์ตั้งค่าก่อนรัน เมื่อเทรนเสร็จให้ดาวน์โหลด `tsl51_plain_lstm_bundle.zip` จากพาธที่แสดงในเซลล์ export ผ่านแถบ **Files** ของ Colab หรือเปลี่ยน `DOWNLOAD_BUNDLE = True` แล้วรันเซลล์ดาวน์โหลด
 
 ## แก้ปัญหาที่พบบ่อย
 
