@@ -1,0 +1,4 @@
+﻿trial,timestamp,target_sign_id,target_thai,predicted_sign_id,predicted_thai,raw_sign_id,top_confidence,target_probability,matched,rejected_low_confidence,camera,window_seconds,threshold,captured_frames
+1,2026-12-04T12:49:23.555608+07:00,แต่งงาน_var_1,แต่งงาน,ฉัน_var_1,ฉัน,ฉัน_var_1,0.6178784966468811,0.020807281136512756,0,0,0,2.0,0.0,19
+2,2026-12-04T12:49:29.393654+07:00,แต่งงาน_var_1,แต่งงาน,ฉัน_var_1,ฉัน,ฉัน_var_1,0.6007965207099915,0.018771829083561897,0,0,0,2.0,0.0,20
+3,2026-12-04T12:49:55.392954+07:00,แต่งงาน_var_1,แต่งงาน,แต่งงาน_var_1,แต่งงาน,แต่งงาน_var_1,0.4928302764892578,0.4928302764892578,1,0,0,2.0,0.0,19

@@ -436,8 +436,8 @@
       "thai": "ไป"
     }
   ],
-  "confidence_threshold": 0.15,
-  "temperature": 1.4418447636768275,
+  "confidence_threshold": 0.0,
+  "temperature": 1.6813998494361022,
   "null_index": 0,
   "parameters": 282164,
   "train_config": {

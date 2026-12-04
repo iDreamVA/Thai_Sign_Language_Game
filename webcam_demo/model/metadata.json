@@ -1,23 +1,13 @@
 {
   "dataset": "Namonpas/thai-sign-language-tsl51",
   "revision": "6d3dde16db90e5cc10c6fd5e8a36e3be18a68df5",
-  "dataset_card": "https://huggingface.co/datasets/Namonpas/thai-sign-language-tsl51/blob/6d3dde16db90e5cc10c6fd5e8a36e3be18a68df5/README.md",
-  "dataset_license": "CC BY-NC-SA 4.0. See dataset card for third-party terms.",
-  "expert_web_scraped_used": false,
-  "extra_manifest_used": false,
-  "seed": 42,
-  "training": {
-    "epochs": 50,
-    "batch_size": 128,
-    "learning_rate": 0.001,
-    "patience": 9,
-    "validation_fraction": 0.2
-  },
-  "versions": {
-    "torch": "2.14.1+cpu",
-    "numpy": "2.4.6"
-  },
-  "sequence_frames": 48,
+  "dataset_license": "CC BY-NC-SA 4.0. See the dataset card for third-party terms.",
+  "use_web_scraped": false,
+  "use_project_extra": false,
+  "architecture": "single-layer unidirectional LSTM",
+  "feature_mode": "geometry_motion",
+  "lstm_input_features": 408,
+  "sequence_frames": 30,
   "input_features": 216,
   "coordinate_columns": [
     "lh_x0",
@@ -183,8 +173,7 @@
     "mouth_left_y",
     "mouth_left_z"
   ],
-  "feature_layout": "162 normalized xyz values followed by 54 valid-landmark masks",
-  "output_type": "class logits",
+  "output_type": "temperature-scaled class logits",
   "classes": [
     {
       "index": 0,
@@ -447,6 +436,23 @@
       "thai": "ไป"
     }
   ],
+  "confidence_threshold": 0.0,
+  "temperature": 1.6813998494361022,
   "null_index": 0,
-  "confidence_threshold": 0.0
+  "parameters": 282164,
+  "train_config": {
+    "seed": 42,
+    "epochs": 50,
+    "batch_size": 64,
+    "lr": 0.001,
+    "hidden_size": 128,
+    "dropout": 0.25,
+    "patience": 8,
+    "expert_val_fraction": 0.2,
+    "max_aug_per_original": 8
+  },
+  "versions": {
+    "torch": "2.14.1+cpu",
+    "numpy": "2.4.6"
+  }
 }

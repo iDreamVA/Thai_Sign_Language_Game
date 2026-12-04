@@ -1,8 +1,8 @@
 {
   "selected_feature_mode": "geometry_motion",
-  "best_epoch": 7,
-  "confidence_threshold": 0.15,
-  "temperature": 1.4418447636768275,
+  "best_epoch": 5,
+  "confidence_threshold": 0.0,
+  "temperature": 1.6813998494361022,
   "split_sizes": {
     "train": 7479,
     "val": 201,
@@ -12,40 +12,40 @@
   "test": {
     "tsl51_user": {
       "argmax": {
-        "accuracy": 0.5447570332480819,
-        "macro_precision": 0.617386086136086,
-        "macro_recall": 0.5464896214896215,
-        "macro_f1": 0.538595869302772,
+        "accuracy": 0.45268542199488493,
+        "macro_precision": 0.5334567673382262,
+        "macro_recall": 0.4594474969474969,
+        "macro_f1": 0.4481743561956113,
         "clips": 391,
         "evaluated_classes": 52
       },
       "threshold": {
-        "accuracy": 0.5319693094629157,
-        "macro_precision": 0.6168445010630504,
-        "macro_recall": 0.5327533577533577,
-        "macro_f1": 0.528371533396764,
+        "accuracy": 0.45268542199488493,
+        "macro_precision": 0.5334567673382262,
+        "macro_recall": 0.4594474969474969,
+        "macro_f1": 0.4481743561956113,
         "clips": 391,
         "evaluated_classes": 52
       },
       "confidence_before": {
-        "ece": 0.19265643159785187,
-        "nll": 1.9787401236250792,
-        "brier": 0.6747386018929276
+        "ece": 0.30160104245816954,
+        "nll": 2.4229170520655985,
+        "brier": 0.8237485146403216
       },
       "confidence_after": {
-        "ece": 0.10059979414892421,
-        "nll": 1.7927309280813086,
-        "brier": 0.6469004647383428
+        "ece": 0.14102459759485067,
+        "nll": 1.9892907177597008,
+        "brier": 0.7241127955888572
       },
       "signer_count": 1,
-      "word_display_rate": 0.8951406649616368,
-      "displayed_word_accuracy": 0.5828571428571429,
-      "false_activation_rate": 0.8
+      "word_display_rate": 0.959079283887468,
+      "displayed_word_accuracy": 0.464,
+      "false_activation_rate": 0.85
     }
   },
   "export": {
-    "model_bytes": 1146431,
-    "cpu_model_forward_median_ms": 1.3833250000061525,
+    "model_bytes": 1148255,
+    "cpu_model_forward_median_ms": 1.3399139998000464,
     "cpu_threads": 1
   }
 }
