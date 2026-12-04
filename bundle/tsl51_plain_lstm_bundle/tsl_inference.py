@@ -24,6 +24,7 @@ class SignPredictor:
             "sign_id": chosen["sign_id"], "thai": chosen["thai"],
             "raw_sign_id": labels[index]["sign_id"], "raw_confidence": confidence,
             "rejected_low_confidence": not accepted,
+            "probabilities": probabilities.tolist(),
         }
 
     def predict_csv(self, path):

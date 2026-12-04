@@ -1,51 +1,49 @@
-## `tsl51_lstm_bundle`
+# โมเดลรู้จำภาษามือไทย TSL-51
 
-โฟลเดอร์นี้เก็บ **BiLSTM 2 ชั้น** รุ่นเดิม ใช้ 48 เฟรม × 216 ฟีเจอร์ต่อคลิป มี hidden size 128 ต่อทิศทาง และจำแนก 52 คลาส [Notebook BiLSTM](../train_colab/train_tsl51_bi_lstm_colab.ipynb)
+## ผลการเทรนล่าสุดของ Plain LSTM
 
-| รายการ | ผลของ BiLSTM | แหล่งข้อมูล |
+โมเดลล่าสุดอยู่ใน `tsl51_plain_lstm_bundle` เป็น **LSTM ชั้นเดียวทิศทางเดียว** ใช้ฟีเจอร์ `geometry_motion` เก็บไฟล์จากการเทรนครบ 16 ไฟล์ และมี TorchScript ตรงกับ [โมเดลที่เดโมใช้](../webcam_demo/model/model.torchscript.pt)
+
+| รายการ | ผลของ Plain LSTM | แหล่งข้อมูล |
 | --- | --- | --- |
-| ค่าตั้งต้นการเทรน | Seed `42` · batch size `128` · learning rate เริ่มต้น `0.001` · สูงสุด 50 epochs · patience 9 epochs · validation fraction `0.20` | [metadata.json](tsl51_lstm_bundle/metadata.json) |
-| Checkpoint ที่เลือก | Epoch **11** จากประวัติ 20 epochs · threshold `0.0` | [metrics.json](tsl51_lstm_bundle/metrics.json), [history.csv](tsl51_lstm_bundle/history.csv) |
-| Validation | Accuracy **99.50%** · macro-F1 **0.9951** · 201 คลิป | [metrics.json](tsl51_lstm_bundle/metrics.json) |
-| Test `tsl51_user` | Accuracy **53.75%** · macro-F1 **0.4949** · 547 คลิป | [metrics.json](tsl51_lstm_bundle/metrics.json) |
+| ชุดข้อมูล | `Namonpas/thai-sign-language-tsl51` ที่ revision `6d3dde16db90e5cc10c6fd5e8a36e3be18a68df5` | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
+| สถาปัตยกรรม | LSTM ทิศทางเดียว 1 ชั้น · hidden size 128 · พารามิเตอร์ 282,164 ตัว | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
+| อินพุตและเอาต์พุต | รับ 30 เฟรม × 216 ฟีเจอร์ต่อคลิป ขยายเป็น 408 ฟีเจอร์ต่อเฟรมภายในโมเดล คืน logits ที่ปรับด้วย temperature สำหรับ 52 คลาส รวม `null_act` | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
+| ค่าตั้งต้นการเทรน | Seed `42` · batch size `64` · learning rate เริ่มต้น `0.001` · สูงสุด 50 epochs · patience 8 epochs · expert validation fraction `0.20` | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
+| Checkpoint ที่เลือก | Epoch **7** จากประวัติ 15 epochs ของโหมด `geometry_motion` | [metrics.json](tsl51_plain_lstm_bundle/metrics.json), [geometry_motion_history.csv](tsl51_plain_lstm_bundle/geometry_motion_history.csv) |
+| Expert validation | Accuracy **100.00%** · macro-F1 **1.0000** · 201 คลิป | [ablation.csv](tsl51_plain_lstm_bundle/ablation.csv), [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| Test `tsl51_user` (argmax) | Accuracy **54.48%** · macro-F1 **0.5386** · 391 คลิป | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| Test `tsl51_user` (threshold `0.15`) | Accuracy **53.20%** · macro-F1 **0.5284** · 391 คลิป | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| เวลา inference บน CPU | มัธยฐาน **1.38 ms** สำหรับ forward pass บน CPU 1 thread | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
 
-### โมเดล โค้ด ข้อมูล และไฟล์ ZIP
+เมื่อเปิดเดโมด้วยค่าตั้งต้น เดโมอ่าน metadata ใน `webcam_demo/model` ซึ่งระบุ 48 เฟรมและ threshold `0.0` ชุดค่าที่ใช้ประเมินในตารางคือ 30 เฟรมและ threshold `0.15` จาก bundle นี้ [metadata ของเดโม](../webcam_demo/model/metadata.json)
 
-| ไฟล์ | ข้อมูลและการใช้งาน |
-| --- | --- |
-| [model.torchscript.pt](tsl51_lstm_bundle/model.torchscript.pt) | โมเดล BiLSTM แบบ TorchScript สำหรับ inference รับ `48 × 216` ต่อคลิปและให้ logits 52 คลาส |
-| [best_weights.pt](tsl51_lstm_bundle/best_weights.pt) | น้ำหนัก PyTorch ของ checkpoint ที่เลือกใน epoch 11 |
-| [metadata.json](tsl51_lstm_bundle/metadata.json) | ค่าตั้งต้นการเทรน ขนาดอินพุต ลำดับฟีเจอร์ รายชื่อคลาส และ threshold |
-| [metrics.json](tsl51_lstm_bundle/metrics.json) | สรุป Accuracy และ macro-F1 ของ validation และ `tsl51_user` |
-| [history.csv](tsl51_lstm_bundle/history.csv) | Training loss, validation accuracy, validation macro-F1, learning rate และเวลาราย epoch |
-| [splits.csv](tsl51_lstm_bundle/splits.csv) | รายการคลิปแยกตาม split พร้อมข้อมูลแหล่งที่มา คลาส และกลุ่มคลิป |
-| [tsl51_user_confusion.csv](tsl51_lstm_bundle/tsl51_user_confusion.csv) | Confusion matrix แบบจำนวนคลิปของชุดทดสอบ |
-| [tsl51_user_per_class.csv](tsl51_lstm_bundle/tsl51_user_per_class.csv) | Precision, recall, F1 และ support รายคลาสพร้อมชื่อภาษาไทย |
-| [tsl_preprocess.py](tsl51_lstm_bundle/tsl_preprocess.py) | อ่านพิกัด landmark และแปลงเป็นฟีเจอร์ขนาด `48 × 216` ตามลำดับที่โมเดลใช้ |
-| [tsl_inference.py](tsl51_lstm_bundle/tsl_inference.py) | `SignPredictor` สำหรับโหลดโมเดลบน CPU และทำนายจาก CSV หรืออาร์เรย์ landmark |
-| [model_plots.zip](tsl51_lstm_bundle/model_plots.zip) | รวม learning curves, training efficiency และรายงานชุดทดสอบในรูป PNG, PDF และ CSV |
-| [model_graphs_thai.zip](tsl51_lstm_bundle/model_graphs_thai.zip) | รวมกราฟ loss/accuracy และ confusion matrix แบบจำนวนคลิปกับแบบสัดส่วน ในรูป PNG และ PDF |
+**เมื่อเทรนโมเดลใหม่** ให้อัปเดตสรุปและลิงก์ในหัวข้อนี้จาก `metadata.json`, `metrics.json`, `ablation.csv` และไฟล์ history ของโหมดที่เลือก เพิ่มวันที่เทรนหรือ Run ID หากมีบันทึก [Notebook Plain LSTM](../train_colab/train_tsl51_plain_lstm_colab.ipynb)
 
-### กราฟการเทรนใน `plots/`
+## ไฟล์ใน `tsl51_plain_lstm_bundle`
+
+### โมเดล โค้ด และผลการประเมิน
 
 | ไฟล์ | ข้อมูลและการใช้งาน |
 | --- | --- |
-| **learning_curves** · [PNG](tsl51_lstm_bundle/plots/learning_curves.png) · [PDF](tsl51_lstm_bundle/plots/learning_curves.pdf) · [PDF ชื่อ learning_curves_zu1md1s8](tsl51_lstm_bundle/plots/learning_curves_zu1md1s8.pdf) | กราฟตัวชี้วัดราย epoch รวม validation accuracy และ validation macro-F1 |
-| **training_efficiency** · [PNG](tsl51_lstm_bundle/plots/training_efficiency.png) · [PDF](tsl51_lstm_bundle/plots/training_efficiency.pdf) | กราฟ training loss, learning rate และเวลาต่อ epoch |
-| **training_validation_loss_accuracy** · [PNG](tsl51_lstm_bundle/plots/training_validation_loss_accuracy.png) · [PDF](tsl51_lstm_bundle/plots/training_validation_loss_accuracy.pdf) | กราฟ Loss และ Accuracy ต่อ epoch สำหรับดู training loss และ validation accuracy |
+| [model.torchscript.pt](tsl51_plain_lstm_bundle/model.torchscript.pt) | โมเดล Plain LSTM สำหรับ inference รับเทนเซอร์ `[batch, 30, 216]` และคืน logits ที่ปรับด้วย temperature ขนาด `[batch, 52]` |
+| [best_weights.pt](tsl51_plain_lstm_bundle/best_weights.pt) | น้ำหนัก PyTorch (`state_dict`) ของโหมด `geometry_motion` ที่เลือกจาก epoch 7 |
+| [metadata.json](tsl51_plain_lstm_bundle/metadata.json) | ระบุชุดข้อมูล revision การตั้งค่าเทรน สถาปัตยกรรม ลำดับพิกัด รายชื่อคลาส ค่า temperature และ confidence threshold |
+| [metrics.json](tsl51_plain_lstm_bundle/metrics.json) | สรุปโหมดและ epoch ที่เลือก ขนาดชุดข้อมูล คะแนนทดสอบแบบ argmax และแบบใช้ threshold ผล calibration และเวลา forward pass บน CPU |
+| [tsl_preprocess.py](tsl51_plain_lstm_bundle/tsl_preprocess.py) | อ่าน landmark จาก CSV หรืออาร์เรย์ จัดลำดับ 54 จุด ปรับพิกัดและกระจายเฟรมตามเวลาให้ได้ `float32` ขนาด `30 × 216` สำหรับโมเดลนี้ |
+| [tsl_inference.py](tsl51_plain_lstm_bundle/tsl_inference.py) | `SignPredictor` โหลดโมเดลบน CPU รับ CSV หรืออาร์เรย์ landmark แล้วคืนรหัสท่า ชื่อภาษาไทย และความมั่นใจตาม threshold ใน metadata |
+| [splits.csv](tsl51_plain_lstm_bundle/splits.csv) | รายการคลิปสำหรับ `train`, `val`, `calib` และ `test` พร้อมแหล่งข้อมูล รหัสท่า กลุ่มคลิปต้นฉบับ และเหตุผลที่คัดออกหากมี |
 
-### ผลทดสอบใน `plots/tsl51_user/`
+### ประวัติการเทรนและผลทดสอบ
 
 | ไฟล์ | ข้อมูลและการใช้งาน |
 | --- | --- |
-| [class_mapping.csv](tsl51_lstm_bundle/plots/tsl51_user/class_mapping.csv) | ตารางรหัส `C00`–`C51` พร้อม `sign_id` และชื่อภาษาไทย |
-| [per_class.csv](tsl51_lstm_bundle/plots/tsl51_user/per_class.csv) | ตาราง support, precision, recall และ F1 ตามรหัสคลาสในกราฟ |
-| [summary_metrics.csv](tsl51_lstm_bundle/plots/tsl51_user/summary_metrics.csv) | ตัวชี้วัดรวม Accuracy, precision/recall/F1 แบบ macro, weighted และ micro, MCC และ Cohen’s kappa |
-| **summary_metrics** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/summary_metrics.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/summary_metrics.pdf) · [PDF ชื่อ summary_metrics_32hanufw](tsl51_lstm_bundle/plots/tsl51_user/summary_metrics_32hanufw.pdf) | กราฟสรุป Accuracy และคะแนน precision, recall, F1 ของชุดทดสอบ |
-| **agreement_metrics** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/agreement_metrics.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/agreement_metrics.pdf) · [PDF ชื่อ agreement_metrics_6wxacejr](tsl51_lstm_bundle/plots/tsl51_user/agreement_metrics_6wxacejr.pdf) | กราฟ MCC และ Cohen’s kappa |
-| **confusion_counts** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/confusion_counts.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/confusion_counts.pdf) · [PDF ชื่อ confusion_counts_uyfb3fc_](tsl51_lstm_bundle/plots/tsl51_user/confusion_counts_uyfb3fc_.pdf) | Heatmap จำนวนคลิปตามคู่คลาสจริงและคลาสที่ทำนาย |
-| **confusion_row_normalized** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/confusion_row_normalized.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/confusion_row_normalized.pdf) · [PDF ชื่อ confusion_row_normalized_pouefhrj](tsl51_lstm_bundle/plots/tsl51_user/confusion_row_normalized_pouefhrj.pdf) | Heatmap สัดส่วนการทำนายต่อคลาสจริง |
-| **error_pairs** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/error_pairs.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/error_pairs.pdf) · [PDF ชื่อ error_pairs_tdwjw55w](tsl51_lstm_bundle/plots/tsl51_user/error_pairs_tdwjw55w.pdf) | กราฟ 20 คู่คลาสที่ทำนายสลับบ่อยที่สุด |
-| **per_class_00** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/per_class_00.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/per_class_00.pdf) | กราฟ precision, recall, F1 และ support ของคลาส `C00`–`C19` |
-| **per_class_20** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/per_class_20.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/per_class_20.pdf) · [PDF ชื่อ per_class_20_z47etce5](tsl51_lstm_bundle/plots/tsl51_user/per_class_20_z47etce5.pdf) | กราฟ precision, recall, F1 และ support ของคลาส `C20`–`C39` |
-| **per_class_40** · [PNG](tsl51_lstm_bundle/plots/tsl51_user/per_class_40.png) · [PDF](tsl51_lstm_bundle/plots/tsl51_user/per_class_40.pdf) · [PDF ชื่อ per_class_40_mec84irn](tsl51_lstm_bundle/plots/tsl51_user/per_class_40_mec84irn.pdf) | กราฟ precision, recall, F1 และ support ของคลาส `C40`–`C51` |
+| [ablation.csv](tsl51_plain_lstm_bundle/ablation.csv) | เปรียบเทียบ 3 โหมดฟีเจอร์ด้วยจำนวนฟีเจอร์ จำนวนพารามิเตอร์ best epoch คะแนน expert validation และ user calibration รวมถึงเวลาเทรน |
+| [coordinates_history.csv](tsl51_plain_lstm_bundle/coordinates_history.csv) | Loss, accuracy, validation macro-F1 และ learning rate ราย epoch ของโหมดพิกัดพื้นฐาน `coordinates` |
+| [geometry_history.csv](tsl51_plain_lstm_bundle/geometry_history.csv) | ประวัติราย epoch ของโหมด `geometry` ที่เพิ่มฟีเจอร์เรขาคณิต |
+| [geometry_motion_history.csv](tsl51_plain_lstm_bundle/geometry_motion_history.csv) | ประวัติราย epoch ของโหมด `geometry_motion` ที่เพิ่มฟีเจอร์การเคลื่อนไหวและถูกเลือกสำหรับ export |
+| [tsl51_user_confusion.csv](tsl51_plain_lstm_bundle/tsl51_user_confusion.csv) | ตารางจำนวนคลิปของ `tsl51_user` แถวคือคลาสจริง คอลัมน์คือคลาสที่ทำนายหลังใช้ threshold |
+| [tsl51_user_per_class.csv](tsl51_plain_lstm_bundle/tsl51_user_per_class.csv) | Precision, recall, F1 และจำนวนคลิปจริง (`support`) รายคลาส พร้อม `sign_id` และชื่อภาษาไทย |
+| [tsl51_user_predictions.csv](tsl51_plain_lstm_bundle/tsl51_user_predictions.csv) | ผลรายคลิปพร้อมคลาสจริง ผล top-1 ผลหลังใช้ threshold ความมั่นใจ และสถานะว่าทำนายถูกหรือไม่ |
+| [tsl51_user_confidence_bins.csv](tsl51_plain_lstm_bundle/tsl51_user_confidence_bins.csv) | จำนวนคลิป accuracy และค่าความมั่นใจเฉลี่ยในแต่ละช่วง ทั้งก่อนและหลังปรับด้วย temperature |
+| [results.png](tsl51_plain_lstm_bundle/results.png) | กราฟ validation macro-F1 ราย epoch ของทั้ง 3 โหมด และกราฟความมั่นใจเทียบกับ accuracy ก่อนและหลัง calibration |
