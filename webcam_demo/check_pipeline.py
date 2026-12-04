@@ -1,15 +1,19 @@
 """Verify the live-to-training feature contract without accessing a webcam."""
 
-from types import SimpleNamespace
 import csv
 import tempfile
-from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 
-from app import APP_DIR, FACE_INDICES, POSE_INDICES, extract_coordinates, group_classes, load_predictor
+from app import APP_DIR
+from camera import FACE_INDICES, POSE_INDICES, CapturedFrame, WebcamCapture
+from recognition import LiveRecognitionSession, WordTestSession
+from sign_catalog import SignCatalog
+from tsl_inference import SignPredictor
 from tsl_preprocess import landmarks_to_tensor
-from word_test import WordTest, resolve_target
+from word_test import WordTest
 
 
 def landmark_list(count):
@@ -18,10 +22,70 @@ def landmark_list(count):
     ])
 
 
+def check_camera():
+    image = np.array([[[1, 2, 3], [4, 5, 6]]], dtype=np.uint8)
+    landmarks = SimpleNamespace(left_hand_landmarks=None, right_hand_landmarks=None,
+                                pose_landmarks=None, face_landmarks=None)
+    unavailable = Mock()
+    unavailable.isOpened.return_value = False
+    device = Mock()
+    device.isOpened.return_value = True
+    device.read.return_value = (True, image)
+    detector = Mock()
+    detector.process.return_value = landmarks
+    with patch('camera.cv2.VideoCapture', side_effect=[unavailable, device]), \
+            patch('camera.mp.solutions.holistic.Holistic', return_value=detector):
+        with WebcamCapture(0) as capture:
+            frame = capture.read()
+            rgb = detector.process.call_args.args[0]
+            np.testing.assert_array_equal(rgb, image[:, :, ::-1])
+            assert not rgb.flags.writeable
+            np.testing.assert_array_equal(np.asarray(frame.preview()), rgb[:, ::-1, :])
+    unavailable.release.assert_called_once()
+    device.release.assert_called_once()
+    detector.close.assert_called_once()
+    device.reset_mock()
+    with patch('camera.cv2.VideoCapture', return_value=device), \
+            patch('camera.mp.solutions.holistic.Holistic', side_effect=RuntimeError('startup failed')):
+        try:
+            with WebcamCapture(0):
+                raise AssertionError('Capture opened without a detector')
+        except RuntimeError as exc:
+            assert str(exc) == 'startup failed'
+    device.release.assert_called_once()
+
+
+def check_live_session(coordinates, target):
+    predictor = Mock()
+    prediction = {'sign_id': target['sign_id'], 'thai': target['thai'],
+                  'raw_sign_id': target['sign_id'], 'raw_confidence': 0.8,
+                  'rejected_low_confidence': False}
+    predictor.predict_landmarks.return_value = prediction
+    session = LiveRecognitionSession(predictor, 0.5, {target['sign_id']})
+    frame = SimpleNamespace(captured_at=0, coordinates=coordinates, has_hands=True)
+    for now in (0, 0.25, 0.5, 0.625):
+        frame.captured_at = now
+        session.update(frame)
+    predictor.predict_landmarks.assert_called_once()
+    np.testing.assert_array_equal(predictor.predict_landmarks.call_args.args[1], [0, 250, 500])
+    assert session.view.word == target['thai'] and session.view.confidence_percent == 80
+    predictor.predict_landmarks.return_value = {**prediction, 'raw_sign_id': 'null_act'}
+    frame.captured_at = 0.875
+    session.update(frame)
+    assert session.view.word == 'ไม่พบคำในหมวดนี้'
+    frame.captured_at = 1.625
+    frame.has_hands = False
+    session.update(frame)
+    assert session.view.status.startswith('ยังไม่พบมือ') and session.view.word == 'รอเริ่มทำท่า'
+    session.reset(1.625)
+    assert session.view.status == 'ยกมือแล้วเริ่มทำท่าใหม่'
+
+
 def main():
     result = SimpleNamespace(left_hand_landmarks=landmark_list(21), right_hand_landmarks=None,
                              pose_landmarks=landmark_list(33), face_landmarks=landmark_list(468))
-    coordinates = extract_coordinates(result)
+    image = np.zeros((1, 1, 3), dtype=np.uint8)
+    coordinates = CapturedFrame(image, 0, result).coordinates
     assert coordinates.shape == (54, 3)
     assert np.isnan(coordinates[21:42]).all()
     np.testing.assert_allclose(coordinates[42:48, 0], np.array(POSE_INDICES) / 500)
@@ -30,13 +94,15 @@ def main():
     tensor = landmarks_to_tensor(sequence, 48, np.arange(12) * 100)
     assert tensor.shape == (48, 216) and np.isfinite(tensor).all()
     assert not tensor[:, 63:126].any() and not tensor[:, 183:204].any()
-    predictor = load_predictor(APP_DIR / 'model')
+    predictor = SignPredictor(APP_DIR / 'model')
+    predictor.validate_webcam_model()
     prediction = predictor.predict_landmarks(sequence, np.arange(12) * 100)
     assert prediction['sign_id'] in {item['sign_id'] for item in predictor.metadata['classes']}
     assert 0 <= prediction['raw_confidence'] <= 1
     assert len(prediction['probabilities']) == len(predictor.metadata['classes'])
     assert np.isclose(sum(prediction['probabilities']), 1.0)
-    groups = group_classes(predictor.metadata)
+    catalog = SignCatalog(predictor.metadata)
+    groups = catalog.grouped_classes()
     assert {name: len({item['thai'] for item in items}) for name, items in groups.items()} == {
         'greetings': 4, 'family': 8, 'questions': 3, 'daily': 11, 'feelings': 6, 'other': 18,
     }
@@ -45,10 +111,10 @@ def main():
     assert sorted(item['index'] for items in groups.values() for item in items) == [
         item['index'] for item in predictor.metadata['classes'] if item['index'] != predictor.metadata['null_index']
     ]
-    target = resolve_target(predictor.metadata['classes'], 'ขอบคุณ')
+    target = catalog.resolve_target('ขอบคุณ')
     assert target['sign_id'] == 'ขอบคุณ_เปิดมือสองข้าง'
     try:
-        resolve_target(predictor.metadata['classes'], 'ฉัน')
+        catalog.resolve_target('ฉัน')
     except ValueError:
         pass
     else:
@@ -68,12 +134,18 @@ def main():
                    'raw_sign_id': target['sign_id'], 'raw_confidence': 1.0,
                    'rejected_low_confidence': False, 'probabilities': scores}
         assert test.save_result(correct)['matched'] == 1
-        test.start(3)
-        assert test.capture(4.5, coordinates)[0] == 'recording'
-        assert test.capture(4.8, coordinates)[0] == 'recording'
-        assert test.capture(5.0, coordinates)[0] == 'ready'
         incorrect = {**correct, 'sign_id': 'null_act', 'thai': 'ไม่พบรูปท่า'}
-        assert test.save_result(incorrect)['matched'] == 0
+        trial_predictor = Mock()
+        trial_predictor.predict_landmarks.return_value = incorrect
+        session = WordTestSession(trial_predictor, test)
+        session.reset(3)
+        session.update(CapturedFrame(image, 3.5, result))
+        assert '1.0 วินาที' in session.view.status
+        for now in (4.5, 4.8, 5.0):
+            session.update(CapturedFrame(image, now, result))
+        assert 'ทายไม่ตรงคำเป้าหมาย' in session.view.test_result
+        assert session.view.word == incorrect['thai'] and '50.0%' in session.view.test_summary
+        trial_predictor.predict_landmarks.assert_called_once()
         assert test.complete and '50.0%' in test.summary()
         test.start(6)
         assert not test.active
@@ -90,9 +162,12 @@ def main():
         invalid.start(3)
         invalid.capture(4.5, coordinates)
         assert invalid.capture(5.3, coordinates)[0] == 'invalid'
+    check_camera()
+    check_live_session(coordinates, target)
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
     print('PASS: category coverage, both variants of ฉัน, and exclusion of the null class')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
+    print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')
 
 
 if __name__ == '__main__':

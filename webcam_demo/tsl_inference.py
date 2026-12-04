@@ -3,7 +3,7 @@ from pathlib import Path
 
 import torch
 
-from tsl_preprocess import landmarks_to_tensor, read_landmark_csv
+from tsl_preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
 
 
 class SignPredictor:
@@ -11,6 +11,19 @@ class SignPredictor:
         model_dir = Path(model_dir)
         self.metadata = json.loads((model_dir / "metadata.json").read_text(encoding="utf-8"))
         self.model = torch.jit.load(str(model_dir / "model.torchscript.pt"), map_location="cpu").eval()
+
+    @torch.inference_mode()
+    def validate_webcam_model(self):
+        metadata = self.metadata
+        if metadata['coordinate_columns'] != COORDINATE_COLUMNS or metadata['input_features'] != INPUT_FEATURES:
+            raise ValueError('Model landmark layout differs from this webcam extractor')
+        if metadata['sequence_frames'] < 2 or not metadata['classes']:
+            raise ValueError('Invalid model metadata')
+        if [item['index'] for item in metadata['classes']] != list(range(len(metadata['classes']))):
+            raise ValueError('Class indexes are not in model-output order')
+        logits = self.model(torch.zeros(1, metadata['sequence_frames'], INPUT_FEATURES))
+        if logits.shape != (1, len(metadata['classes'])) or not torch.isfinite(logits).all():
+            raise ValueError('Model output does not match metadata')
 
     @torch.inference_mode()
     def _predict(self, sequence):

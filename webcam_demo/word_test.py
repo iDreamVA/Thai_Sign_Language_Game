@@ -7,16 +7,6 @@ from pathlib import Path
 import numpy as np
 
 
-def resolve_target(classes, target):
-    exact = [item for item in classes if item['sign_id'] == target]
-    matches = exact or [item for item in classes if item['thai'] == target]
-    if len(matches) != 1:
-        options = ', '.join(item['sign_id'] for item in matches)
-        raise ValueError(f'คำนี้มีหลายรูปท่า ให้ระบุ sign_id: {options}' if matches
-                         else f'ไม่พบคำ {target!r} ใช้ --list-words เพื่อดูคำที่โมเดลรองรับ')
-    return matches[0]
-
-
 class WordTest:
     def __init__(self, target, trials, seconds, output_dir, camera_index, threshold):
         self.target = target
