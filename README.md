@@ -93,6 +93,9 @@ py -3.11 -m venv .\webcam_demo\.venv
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --target "ขอบคุณ"
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --target "ฉัน_var_1" --results-dir .\webcam_demo\sessions
 
+# ซ้อมคำเป้าหมายและแสดงเฉพาะคะแนนของคำนั้นต่อรอบ
+.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --target "ขอบคุณ" --score-only
+
 # ใช้กล้องตัวที่สอง จับท่า 3 วินาที และเปิดหน้าต่าง OpenCV
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --camera 1 --window-seconds 3 --ui opencv
 
@@ -108,6 +111,7 @@ py -3.11 -m venv .\webcam_demo\.venv
 
 - หมวดที่ใช้กับ `--category` มี `greetings`, `family`, `questions`, `daily`, `feelings` และ `other`
 - ในโหมด `--target` กด `Space` เพื่อเริ่มแต่ละรอบ โปรแกรมให้เตรียมตัว 1.5 วินาที แล้วเก็บภาพ 2 วินาที ใช้ `--trials` เพื่อเปลี่ยนจากค่าเริ่มต้น 10 รอบ และใช้ `sign_id` เต็มเมื่อคำหนึ่งมีหลายรูปท่า ผลอยู่ใน `webcam_demo/sessions/*_word_test.csv`
+- เมื่อใช้ `--score-only` เทอร์มินัลจะแสดงคะแนนความมั่นใจที่โมเดลให้คำเป้าหมาย 0–100% ต่อรอบ โหมดนี้แสดงผลโดยไม่สร้าง CSV
 - ค่าเริ่มต้นของกล้องคือ `--camera 0` และ `--ui auto` ซึ่งจะใช้ OpenCV หากเปิด Tk ไม่ได้ `--window-seconds` ตั้งได้ตั้งแต่ `0.5` ถึง `10`
 - ระบุ `--bundle` ให้ `review_model.py` ตามตัวอย่างเพื่ออ่านผลจากตำแหน่งปัจจุบัน ตัวอย่างเขียนรายงานใหม่ที่ `webcam_demo/reports/plain_lstm_word_report.csv`
 - `--model-dir` ต้องชี้ไปยังโฟลเดอร์ที่มี `model.torchscript.pt` และ `metadata.json` จากการ export ครั้งเดียวกัน โมเดลต้องใช้การเตรียม landmark แบบเดียวกับตัวเว็บแคม
