@@ -2,7 +2,7 @@
 
 ## ผลการเทรนล่าสุดของ Plain LSTM
 
-โมเดลใน `tsl51_plain_lstm_bundle` เป็น **LSTM ชั้นเดียวทิศทางเดียว** ใช้ฟีเจอร์ `geometry_motion` ชุดเทรนมีทั้ง landmark ต้นฉบับและสำเนาที่สะท้อนแกน X พร้อมสลับจุดซ้าย–ขวาและ mask ของแต่ละจุด ชุด validation, calibration และ test ใช้ข้อมูลตามการแบ่งเดิม [Notebook ที่ใช้เทรน](../train_colab/train_tsl51_plain_lstm_mirrored_colab.ipynb)
+โมเดลล่าสุดอยู่ใน `tsl51_plain_lstm_bundle` เป็น **LSTM ชั้นเดียวทิศทางเดียว** ใช้ฟีเจอร์ `geometry_motion` เก็บไฟล์จากการเทรนครบ 16 ไฟล์ และมี TorchScript ตรงกับ [โมเดลที่เดโมใช้](../webcam_demo/model/model.torchscript.pt)
 
 | รายการ | ผลของ Plain LSTM | แหล่งข้อมูล |
 | --- | --- | --- |
@@ -10,14 +10,15 @@
 | สถาปัตยกรรม | LSTM ทิศทางเดียว 1 ชั้น · hidden size 128 · พารามิเตอร์ 282,164 ตัว | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
 | อินพุตและเอาต์พุต | รับ 30 เฟรม × 216 ฟีเจอร์ต่อคลิป ขยายเป็น 408 ฟีเจอร์ต่อเฟรมภายในโมเดล คืน logits ที่ปรับด้วย temperature สำหรับ 52 คลาส รวม `null_act` | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
 | ค่าตั้งต้นการเทรน | Seed `42` · batch size `64` · learning rate เริ่มต้น `0.001` · สูงสุด 50 epochs · patience 8 epochs · expert validation fraction `0.20` | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) |
-| Checkpoint ที่เลือก | Epoch **5** จากประวัติ 13 epochs ของโหมด `geometry_motion` | [metrics.json](tsl51_plain_lstm_bundle/metrics.json), [geometry_motion_history.csv](tsl51_plain_lstm_bundle/geometry_motion_history.csv) |
-| Expert validation | Accuracy **99.00%** · macro-F1 **0.9902** · 201 คลิป | [ablation.csv](tsl51_plain_lstm_bundle/ablation.csv), [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
-| Test `tsl51_user` (threshold `0.0`) | Accuracy **45.27%** · macro-F1 **0.4482** · 391 คลิปจากผู้เซ็นคนเดียว ผลเท่ากับ argmax | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
-| เวลา inference บน CPU | มัธยฐาน **1.34 ms** สำหรับ forward pass บน CPU 1 thread | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| Checkpoint ที่เลือก | Epoch **7** จากประวัติ 15 epochs ของโหมด `geometry_motion` | [metrics.json](tsl51_plain_lstm_bundle/metrics.json), [geometry_motion_history.csv](tsl51_plain_lstm_bundle/geometry_motion_history.csv) |
+| Expert validation | Accuracy **100.00%** · macro-F1 **1.0000** · 201 คลิป | [ablation.csv](tsl51_plain_lstm_bundle/ablation.csv), [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| Test `tsl51_user` (argmax) | Accuracy **54.48%** · macro-F1 **0.5386** · 391 คลิป | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| Test `tsl51_user` (threshold `0.15`) | Accuracy **53.20%** · macro-F1 **0.5284** · 391 คลิป | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
+| เวลา inference บน CPU | มัธยฐาน **1.38 ms** สำหรับ forward pass บน CPU 1 thread | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) |
 
-เดโมใช้ TorchScript และ metadata ชุดเดียวกับ bundle นี้ โดยรับ 30 เฟรมและใช้ threshold `0.0` [ไฟล์โมเดลของเดโม](../webcam_demo/model/model.torchscript.pt) · [metadata ของเดโม](../webcam_demo/model/metadata.json)
+เมื่อเปิดเดโมด้วยค่าตั้งต้น เดโมอ่าน metadata ใน `webcam_demo/model` ซึ่งระบุ 48 เฟรมและ threshold `0.0` ชุดค่าที่ใช้ประเมินในตารางคือ 30 เฟรมและ threshold `0.15` จาก bundle นี้ [metadata ของเดโม](../webcam_demo/model/metadata.json)
 
-**เมื่อเทรนโมเดลใหม่** ให้อัปเดตสรุปและลิงก์ในหัวข้อนี้จาก `metadata.json`, `metrics.json`, `ablation.csv` และไฟล์ history ของโหมดที่เลือก เพิ่มวันที่เทรนหรือ Run ID หากมีบันทึก
+**เมื่อเทรนโมเดลใหม่** ให้อัปเดตสรุปและลิงก์ในหัวข้อนี้จาก `metadata.json`, `metrics.json`, `ablation.csv` และไฟล์ history ของโหมดที่เลือก เพิ่มวันที่เทรนหรือ Run ID หากมีบันทึก [Notebook Plain LSTM](../train_colab/train_tsl51_plain_lstm_colab.ipynb)
 
 ## ไฟล์ใน `tsl51_plain_lstm_bundle`
 
@@ -26,7 +27,7 @@
 | ไฟล์ | ข้อมูลและการใช้งาน |
 | --- | --- |
 | [model.torchscript.pt](tsl51_plain_lstm_bundle/model.torchscript.pt) | โมเดล Plain LSTM สำหรับ inference รับเทนเซอร์ `[batch, 30, 216]` และคืน logits ที่ปรับด้วย temperature ขนาด `[batch, 52]` |
-| [best_weights.pt](tsl51_plain_lstm_bundle/best_weights.pt) | น้ำหนัก PyTorch (`state_dict`) ของโหมด `geometry_motion` ที่เลือกจาก epoch 5 |
+| [best_weights.pt](tsl51_plain_lstm_bundle/best_weights.pt) | น้ำหนัก PyTorch (`state_dict`) ของโหมด `geometry_motion` ที่เลือกจาก epoch 7 |
 | [metadata.json](tsl51_plain_lstm_bundle/metadata.json) | ระบุชุดข้อมูล revision การตั้งค่าเทรน สถาปัตยกรรม ลำดับพิกัด รายชื่อคลาส ค่า temperature และ confidence threshold |
 | [metrics.json](tsl51_plain_lstm_bundle/metrics.json) | สรุปโหมดและ epoch ที่เลือก ขนาดชุดข้อมูล คะแนนทดสอบแบบ argmax และแบบใช้ threshold ผล calibration และเวลา forward pass บน CPU |
 | [tsl_preprocess.py](tsl51_plain_lstm_bundle/tsl_preprocess.py) | อ่าน landmark จาก CSV หรืออาร์เรย์ จัดลำดับ 54 จุด ปรับพิกัดและกระจายเฟรมตามเวลาให้ได้ `float32` ขนาด `30 × 216` สำหรับโมเดลนี้ |

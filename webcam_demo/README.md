@@ -15,7 +15,7 @@
 .\.venv\Scripts\python.exe app.py --camera 1 --window-seconds 3
 ```
 
-โฟลเดอร์ `model` มี Plain LSTM โหมด `geometry_motion` ที่เทรนด้วยข้อมูลสะท้อนซ้าย–ขวาเพิ่มในชุดเทรน เดโมใช้ 30 เฟรมและ threshold `0.0` ตรงกับ bundle ดูรายชื่อคำทั้ง 52 คลาสใน [`model/metadata.json`](model/metadata.json) และ [รายละเอียดโมเดล](../bundle/README.md)
+โฟลเดอร์ `model` มี TorchScript ของ Plain LSTM โหมด `geometry_motion` รองรับ 52 คลาส รายชื่อคำดูใน `model/metadata.json` ค่าเริ่มต้นของเดโมใช้ 48 เฟรมและ threshold `0.0` หากต้องการใช้ค่าจากการประเมิน 30 เฟรมและ threshold `0.15` ให้ระบุ `--model-dir ..\bundle\tsl51_plain_lstm_bundle` [รายละเอียดโมเดล](../bundle/README.md)
 
 ## เฟส 2 สแกนตามหมวดคำศัพท์
 
@@ -82,7 +82,7 @@
 .\.venv\Scripts\python.exe -X utf8 review_model.py --bundle ..\bundle\tsl51_plain_lstm_bundle --output .\reports\plain_lstm_word_report.csv
 ```
 
-รายงานจะอยู่ใน `reports/plain_lstm_word_report.csv` คอลัมน์ recall คือสัดส่วนคลิปของคำนั้นที่ทายถูก ส่วน precision คือสัดส่วนที่ถูกเมื่อโมเดลทายเป็นคำนั้น F1 สรุปสองค่านี้ ชุดทดสอบ `tsl51_user` มี 391 คลิปจากผู้เซ็นคนเดียว โมเดลได้ accuracy 45.27% และ macro-F1 44.82% เมื่อใช้ threshold `0.0` [ผลการประเมิน](../bundle/tsl51_plain_lstm_bundle/metrics.json)
+รายงานจะอยู่ใน `reports/plain_lstm_word_report.csv` คอลัมน์ recall คือสัดส่วนคลิปของคำนั้นที่ทายถูก ส่วน precision คือสัดส่วนที่ถูกเมื่อโมเดลทายเป็นคำนั้น F1 สรุปสองค่านี้ ชุดทดสอบ `tsl51_user` มี 391 คลิปจากผู้เซ็นคนเดียว โมเดลได้ accuracy 53.20% และ macro-F1 52.84% เมื่อใช้ threshold `0.15` [ผลการประเมิน](../bundle/tsl51_plain_lstm_bundle/metrics.json)
 
 เปอร์เซ็นต์บนจอคือ softmax confidence ของคำที่โมเดลเลือก คะแนนความถูกต้องของการทำท่าต้องมีข้อมูลอ้างอิงหรือเกณฑ์คุณภาพท่าเพิ่มเติม ผลผ่านเว็บแคมขึ้นกับแสง มุมกล้อง ผู้เซ็น และการตัดช่วงท่า โมเดลนี้เรียนจากคลิปทีละคำ จึงให้ทำทีละท่าสำหรับการทดลอง
 
