@@ -1,12 +1,32 @@
 # Thai Sign Language Game
 
-โปรเจกต์ทดลองรู้จำคำภาษามือไทยผ่านเว็บแคม ใช้ MediaPipe จับจุดบนร่างกายและ LSTM ชั้นเดียวแบบทิศทางเดียว โหมด `geometry_motion` จำแนก 52 คลาสจากชุดข้อมูล TSL‑51 (51 รูปท่าและคลาส `null_act`) โมเดลที่เทรนแล้วอยู่ในโปรเจกต์ เปิดกล้องและทดสอบได้ด้วย CPU โดยดาวน์โหลดชุดข้อมูล TSL‑51 เพิ่มเฉพาะตอนเทรนใหม่
+<p align="center"><strong>AI รู้จำคำภาษามือไทยแบบเรียลไทม์ผ่านเว็บแคม</strong></p>
+
+<p align="center">
+  <a href="https://github.com/iDreamVA/Thai_Sign_Language_Game/archive/refs/heads/main.zip"><img src="assets/readme/download.svg" alt="ดาวน์โหลดโปรเจกต์ ZIP"></a>
+  <a href="#quick-start"><img src="assets/readme/quick-start.svg" alt="เริ่มใช้งานบน Windows"></a>
+  <a href="https://colab.research.google.com/github/iDreamVA/Thai_Sign_Language_Game/blob/main/train_colab/train_tsl51_plain_lstm_mirrored_colab.ipynb"><img src="assets/readme/colab.svg" alt="เปิด Notebook ใน Google Colab"></a>
+  <a href="#model-results"><img src="assets/readme/results.svg" alt="ดูกราฟและผลประเมินโมเดล"></a>
+</p>
+
+<p align="center">
+  <a href="#terminal-commands">คำสั่ง Terminal</a> · <a href="#colab-training">วิธีเทรนใหม่</a> · <a href="#troubleshooting">แก้ปัญหา</a>
+</p>
+
+**เว็บแคม → MediaPipe Holistic → Plain LSTM → คำภาษามือไทยและค่าความมั่นใจ**
+
+โมเดลจำแนก **52 คลาส** จาก TSL‑51 (51 รูปท่าและคลาส `null_act`) ใช้สแกนสด เลือกหมวดคำ หรือซ้อมทีละคำด้วย `--score-only` โมเดลพร้อมใช้ประมวลผลบน CPU ในเครื่อง ดาวน์โหลดชุดข้อมูลเพิ่มเมื่อต้องการเทรนใหม่
+
+<a name="quick-start"></a>
 
 ## 1. ดาวน์โหลดโปรเจกต์
 
 คู่มือนี้ใช้ **Windows 10/11 แบบ x64 (Intel/AMD)** และ **PowerShell** เตรียมอินเทอร์เน็ตสำหรับติดตั้งครั้งแรกและเว็บแคมสำหรับโหมดกล้อง
 
-วิธีเร็วที่สุดคือเปิดหน้า [Thai Sign Language Game บน GitHub](https://github.com/iDreamVA/Thai_Sign_Language_Game) กด **Code → Download ZIP** แตกไฟล์ แล้วเปิด PowerShell ในโฟลเดอร์หลักที่มี `webcam_demo`, `bundle` และ `train_colab`
+กด **Download ZIP** ด้านบน แตกไฟล์ แล้วเปิด PowerShell ในโฟลเดอร์หลักที่มี `webcam_demo`, `bundle` และ `train_colab`
+
+<details>
+<summary>ดาวน์โหลดด้วย git clone</summary>
 
 ถ้าจะใช้ `git clone` ให้ติดตั้ง [Git for Windows](https://git-scm.com/install/windows) ก่อน หากมี Git อยู่แล้วให้ข้ามคำสั่งติดตั้ง
 
@@ -20,6 +40,8 @@ winget install --id Git.Git --exact --source winget
 git clone https://github.com/iDreamVA/Thai_Sign_Language_Game.git
 cd Thai_Sign_Language_Game
 ```
+
+</details>
 
 หาก GitHub ขอสิทธิ์ ให้เข้าสู่ระบบด้วยบัญชีที่เข้าถึง repo ได้ หรือขอ ZIP ทั้งโปรเจกต์จากเจ้าของ ถ้าต้องการโค้ดที่เจ้าของกำลังแก้อยู่ ให้ขอไฟล์เวอร์ชันนั้นด้วย เพราะ GitHub มีเฉพาะเวอร์ชันที่ push ขึ้นไปแล้ว ให้สร้าง `.venv` บนเครื่องตัวเองตามข้อถัดไป
 
@@ -61,7 +83,7 @@ py -3.11 -m venv .\webcam_demo\.venv
 
 ## 3. ตรวจการติดตั้งและเปิดกล้อง
 
-สองคำสั่งแรกตรวจโมเดล การจับจุด และการบันทึกผลด้วยข้อมูลจำลอง คำสั่งแรกควรขึ้น `OK: MediaPipe, TorchScript, 52 classes, 48 frames, 216 features` ส่วนคำสั่งที่สองควรขึ้น `PASS` คำสั่งที่สามจะเปิดกล้องจริง
+สองคำสั่งแรกตรวจโมเดล การจับจุด และการบันทึกผลด้วยข้อมูลจำลอง คำสั่งแรกควรขึ้น `OK: MediaPipe, TorchScript, 52 classes, 30 frames, 216 features` ส่วนคำสั่งที่สองควรขึ้น `PASS` คำสั่งที่สามจะเปิดกล้องจริง
 
 ```powershell
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --self-check
@@ -72,6 +94,8 @@ py -3.11 -m venv .\webcam_demo\.venv
 ให้กล้องเห็นหน้า ไหล่ และมือทั้งสองข้าง ทำทีละคำประมาณ 2 วินาที กด `Space` เพื่อล้างช่วงท่าแล้วเริ่มจับใหม่ กด `Esc` เพื่อออก ปิดหน้าต่างกล้องก่อนลองคำสั่งถัดไป
 
 เปิดแบบสั้นได้ด้วย `.\webcam_demo\run.ps1` ถ้าใช้ VS Code ให้เปิดโฟลเดอร์ `webcam_demo` โดยตรง ติดตั้งส่วนขยาย **Python** และ **Python Debugger** ของ Microsoft เลือก `.venv\Scripts\python.exe` เป็น interpreter แล้วกด `F5` ที่รายการ **Thai Sign Language Webcam** [คู่มือ Python ใน VS Code](https://code.visualstudio.com/docs/python/python-quick-start)
+
+<a name="terminal-commands"></a>
 
 ## 4. คำสั่งที่ใช้ใน Terminal
 
@@ -111,28 +135,35 @@ py -3.11 -m venv .\webcam_demo\.venv
 
 - หมวดที่ใช้กับ `--category` มี `greetings`, `family`, `questions`, `daily`, `feelings` และ `other`
 - ในโหมด `--target` กด `Space` เพื่อเริ่มแต่ละรอบ โปรแกรมให้เตรียมตัว 1.5 วินาที แล้วเก็บภาพ 2 วินาที ใช้ `--trials` เพื่อเปลี่ยนจากค่าเริ่มต้น 10 รอบ และใช้ `sign_id` เต็มเมื่อคำหนึ่งมีหลายรูปท่า ผลอยู่ใน `webcam_demo/sessions/*_word_test.csv`
-- เมื่อใช้ `--score-only` เทอร์มินัลจะแสดงคะแนนความมั่นใจที่โมเดลให้คำเป้าหมาย 0–100% ต่อรอบ โหมดนี้แสดงผลโดยไม่สร้าง CSV
+- ใช้ `--score-only` คู่กับ `--target` เพื่อดูความมั่นใจของโมเดลสำหรับคำเป้าหมายในรอบที่เก็บภาพสำเร็จ เทอร์มินัลจะแสดงตัวเลขอย่าง `82.4%` ใช้ `--target` แบบปกติเมื่อต้องการบันทึก CSV
 - ค่าเริ่มต้นของกล้องคือ `--camera 0` และ `--ui auto` ซึ่งจะใช้ OpenCV หากเปิด Tk ไม่ได้ `--window-seconds` ตั้งได้ตั้งแต่ `0.5` ถึง `10`
 - ระบุ `--bundle` ให้ `review_model.py` ตามตัวอย่างเพื่ออ่านผลจากตำแหน่งปัจจุบัน ตัวอย่างเขียนรายงานใหม่ที่ `webcam_demo/reports/plain_lstm_word_report.csv`
 - `--model-dir` ต้องชี้ไปยังโฟลเดอร์ที่มี `model.torchscript.pt` และ `metadata.json` จากการ export ครั้งเดียวกัน โมเดลต้องใช้การเตรียม landmark แบบเดียวกับตัวเว็บแคม
 
 รายละเอียดโหมดกล้องและการอ่านผลอยู่ใน [คู่มือ webcam_demo](webcam_demo/README.md)
 
+<a name="model-results"></a>
+
 ## 5. โมเดลและผลการเทรนปัจจุบัน
 
-เดโมและ bundle ใช้ไฟล์ TorchScript ตัวเดียวกัน การเปิดกล้องตามข้อ 3 ใช้ metadata ของเดโมที่เตรียมอินพุต 48 เฟรมและ threshold `0.0` ส่วน `--model-dir` ในข้อ 4 ใช้ metadata ของ bundle ที่เตรียมอินพุต 30 เฟรมและ threshold `0.15` ซึ่งเป็นค่าที่ใช้สรุปผลการประเมินด้านล่าง
+รุ่นปัจจุบันเป็น **Plain LSTM ชั้นเดียวแบบทิศทางเดียว** โหมด `geometry_motion` เทรนด้วย landmark ต้นฉบับและสำเนาที่สะท้อนซ้าย–ขวา การเพิ่มสำเนาใช้เฉพาะชุดเทรน เดโมและ bundle ใช้ TorchScript และ metadata ชุดเดียวกัน โดยรับอินพุต **30 เฟรม × 216 ฟีเจอร์** และใช้ confidence threshold `0.0`
 
-บนชุดทดสอบ `tsl51_user` จำนวน 391 คลิป รุ่น `geometry_motion` ได้ accuracy **53.20%** และ macro-F1 **52.84%** ที่ threshold `0.15` ดู [รายละเอียดโมเดลและไฟล์ผลประเมิน](bundle/README.md)
+บนชุดทดสอบ `tsl51_user` จำนวน 391 คลิปจากผู้เซ็นคนเดียว รุ่นนี้ได้ accuracy **45.27%** และ macro-F1 **44.82%** [รายละเอียดโมเดลและไฟล์ผลประเมิน](bundle/README.md)
 
-- ผลรวมการเทรนและ calibration [results.png](bundle/tsl51_plain_lstm_bundle/results.png)
-- กราฟ train/validation ของแต่ละโหมด [coordinates](bundle/tsl51_plain_lstm_bundle/coordinates_history.png) · [geometry](bundle/tsl51_plain_lstm_bundle/geometry_history.png) · [geometry_motion](bundle/tsl51_plain_lstm_bundle/geometry_motion_history.png)
+[![กราฟ validation macro-F1 และการปรับเทียบความมั่นใจของโมเดล](bundle/tsl51_plain_lstm_bundle/results.png)](bundle/tsl51_plain_lstm_bundle/results.png)
+
+**ประวัติ train/validation (CSV)** · [Coordinates](bundle/tsl51_plain_lstm_bundle/coordinates_history.csv) · [Geometry](bundle/tsl51_plain_lstm_bundle/geometry_history.csv) · [Geometry + Motion](bundle/tsl51_plain_lstm_bundle/geometry_motion_history.csv)
+
+<a name="colab-training"></a>
 
 ## 6. เทรนโมเดลใหม่ใน Google Colab (เดียเทรนไว้แล้ว)
 
-1. ดาวน์โหลด [`train_tsl51_plain_lstm_colab.ipynb`](train_colab/train_tsl51_plain_lstm_colab.ipynb) จาก `train_colab` Notebook นี้เทรนและเปรียบเทียบฟีเจอร์ `coordinates`, `geometry` และ `geometry_motion`
-2. อัปโหลดไฟล์ใน [Google Colab](https://colab.research.google.com/) เลือก **Runtime → Change runtime type → GPU** ตั้งค่าตามข้อ 3–4 หากจำเป็น แล้วกด **Run all**
+1. กด **Open in Colab** ด้านบนเพื่อเปิด Notebook ที่เปรียบเทียบ `coordinates`, `geometry` และ `geometry_motion` หรือดาวน์โหลด [Notebook รุ่น mirrored](train_colab/train_tsl51_plain_lstm_mirrored_colab.ipynb) แล้วอัปโหลดใน [Google Colab](https://colab.research.google.com/)
+2. เลือก **Runtime → Change runtime type → GPU** ตั้งค่าตามข้อ 3–4 หากจำเป็น แล้วกด **Run all**
 3. ค่า `DOWNLOAD_TSL51 = "training"` จะดาวน์โหลดเฉพาะข้อมูลที่ใช้เทรนและวัดผลให้อัตโนมัติ ถ้ามีข้อมูลอยู่แล้ว ให้ตั้งเป็น `"local"` และชี้ `TSL51_DIR` ไปยังโฟลเดอร์ที่มี `metadata/` และ `landmarks/` [ไฟล์และเงื่อนไขชุดข้อมูล TSL‑51](https://huggingface.co/datasets/Namonpas/thai-sign-language-tsl51/blob/main/README.md)
-4. หากต้องการบันทึกลง Google Drive ให้ตั้ง `SAVE_TO_DRIVE = True` ในเซลล์ตั้งค่าก่อนรัน เมื่อเทรนเสร็จให้ดาวน์โหลด `tsl51_plain_lstm_bundle.zip` จากพาธที่แสดงในเซลล์ export ผ่านแถบ **Files** ของ Colab หรือเปลี่ยน `DOWNLOAD_BUNDLE = True` แล้วรันเซลล์ดาวน์โหลด
+4. หากต้องการบันทึกลง Google Drive ให้ตั้ง `SAVE_TO_DRIVE = True` ในเซลล์ตั้งค่าก่อนรัน เมื่อเทรนเสร็จให้ดาวน์โหลด `tsl51_plain_lstm_mirrored_bundle.zip` จากพาธที่แสดงในเซลล์ export ผ่านแถบ **Files** ของ Colab หรือเปลี่ยน `DOWNLOAD_BUNDLE = True` แล้วรันเซลล์ดาวน์โหลด
+
+<a name="troubleshooting"></a>
 
 ## แก้ปัญหาที่พบบ่อย
 
