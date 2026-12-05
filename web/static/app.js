@@ -249,7 +249,7 @@ function showCameraMsg(box, title, text, onClick, label = 'เปิดกล้
   box.querySelectorAll('.media-msg').forEach((n) => n.remove());
   const msg = document.createElement('div');
   msg.className = 'media-msg';
-  msg.innerHTML = `<div><b>${onClick ? '' : '<i class="wait"></i>'}${esc(title)}</b>${esc(text)}${onClick ? `<div style="margin-top:14px"><button class="btn p sm">${esc(label)}</button></div>` : ''}</div>`;
+  msg.innerHTML = `<div><b>${onClick ? '' : '<i class="wait"></i>'}${esc(title)}</b><span class="msg-t">${esc(text)}</span>${onClick ? `<div style="margin-top:14px"><button class="btn p sm">${esc(label)}</button></div>` : ''}</div>`;
   if (onClick) $('button', msg).onclick = onClick;
   box.appendChild(msg);
 }
@@ -406,7 +406,7 @@ function renderLearn(catId, index) {
         <div class="panel-head"><h3>ดูท่า</h3><button class="btn s sm" id="replay" ${item.clip ? '' : 'disabled'}>${I.replay} ดูอีกรอบ</button></div>
         <div class="media" id="clip">${item.clip
           ? `<video src="${encodeURI(item.clip)}" playsinline muted preload="auto"></video><button class="play" id="play" aria-label="เล่นคลิป">${I.play}</button><div class="vbar"><i></i></div>`
-          : `${silhouette()}<div class="media-msg"><div><b>ยังไม่มีคลิปของคำนี้</b>วางไฟล์ไว้ที่ web/static/clips/${esc(word)}.mp4</div></div>`}</div>
+          : `${silhouette()}<div class="media-msg"><div><b>ยังไม่มีคลิปของคำนี้</b><span class="msg-t">วางไฟล์ไว้ที่ web/static/clips/${esc(word)}.mp4</span></div></div>`}</div>
       </div>
       <div class="card panel try">
         <div class="panel-head"><h3>ลองทำ</h3></div>
