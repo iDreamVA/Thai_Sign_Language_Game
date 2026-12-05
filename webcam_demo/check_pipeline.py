@@ -2,15 +2,17 @@
 
 import csv
 import tempfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from itertools import count
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import cv2
 import numpy as np
 
 from app import APP_DIR
-from camera import FACE_INDICES, POSE_INDICES, CapturedFrame, WebcamCapture
+from camera import CAMERA_TARGET_FPS, FACE_INDICES, MJPG, POSE_INDICES, CapturedFrame, WebcamCapture
 from recognition import LiveRecognitionSession, WordTestSession
 from sign_catalog import SignCatalog
 from tsl_inference import SignPredictor
@@ -25,7 +27,7 @@ def landmark_list(count):
 
 
 def check_camera():
-    image = np.array([[[1, 2, 3], [4, 5, 6]]], dtype=np.uint8)
+    image = np.array([[[31, 32, 33], [34, 35, 36]]], dtype=np.uint8)
     landmarks = SimpleNamespace(left_hand_landmarks=None, right_hand_landmarks=None,
                                 pose_landmarks=None, face_landmarks=None)
     unavailable = Mock()
@@ -36,22 +38,23 @@ def check_camera():
     device.read.return_value = (True, image)
     detector = Mock()
     detector.process.return_value = landmarks
-    fallback = Mock()
-    fallback.process.return_value = SimpleNamespace(multi_hand_landmarks=None, multi_handedness=None)
     with patch('camera.cv2.VideoCapture', side_effect=[unavailable, device]), \
-            patch('camera.mp.solutions.holistic.Holistic', return_value=detector), \
-            patch('camera.mp.solutions.hands.Hands', return_value=fallback):
+            patch('camera.mp.solutions.holistic.Holistic', return_value=detector):
         with WebcamCapture(0) as capture:
             frame = capture.read()
             rgb = detector.process.call_args.args[0]
             assert (rgb > image[:, :, ::-1]).all()
             assert not rgb.flags.writeable
-            assert not frame.has_hands
             np.testing.assert_array_equal(np.asarray(frame.preview()), image[:, ::-1, ::-1])
+            bright = np.full_like(image, 150)
+            device.read.return_value = (True, bright)
+            for _ in range(8):
+                capture.read()
+            np.testing.assert_array_equal(detector.process.call_args.args[0], bright)
+    device.set.assert_any_call(cv2.CAP_PROP_FPS, CAMERA_TARGET_FPS)
     unavailable.release.assert_called_once()
     device.release.assert_called_once()
     detector.close.assert_called_once()
-    fallback.close.assert_called_once()
     device.reset_mock()
     with patch('camera.cv2.VideoCapture', return_value=device), \
             patch('camera.mp.solutions.holistic.Holistic', side_effect=RuntimeError('startup failed')):
@@ -63,50 +66,63 @@ def check_camera():
     device.release.assert_called_once()
 
 
-def check_hand_fallback():
-    left, right = landmark_list(21), landmark_list(21)
-    for point in right.landmark:
-        point.x += 0.5
-    pose = landmark_list(33)
+def check_camera_fps():
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    original_format = cv2.VideoWriter_fourcc(*'YUY2')
+    for mjpg_fps in (30, 10):
+        selected_format = original_format
+        now = 0.0
 
-    def holistic_result(left=None, right=None):
-        return SimpleNamespace(left_hand_landmarks=left, right_hand_landmarks=right,
-                               pose_landmarks=pose, face_landmarks=None)
+        def set_property(prop, value):
+            nonlocal selected_format
+            if prop == cv2.CAP_PROP_FOURCC:
+                selected_format = value
+            return True
 
-    def detection(*candidates):
-        return SimpleNamespace(multi_hand_landmarks=[hand for hand, _, _ in candidates],
-                               multi_handedness=[SimpleNamespace(classification=[
-                                   SimpleNamespace(label=label, score=score)
-                               ]) for _, label, score in candidates])
+        def camera_time():
+            nonlocal now
+            now += 1 / (mjpg_fps if selected_format == MJPG else 15)
+            return now
 
-    device = Mock()
-    device.get.return_value = 0
-    device.read.return_value = True, np.full((16, 16, 3), 120, dtype=np.uint8)
-    holistic = Mock()
-    holistic.process.side_effect = [holistic_result(left, right), holistic_result(),
-                                    holistic_result(right=right), holistic_result(right=right)]
-    fallback = Mock()
-    fallback.process.side_effect = [detection((left, 'Right', 0.95), (right, 'Left', 0.95)),
-                                    detection((right, 'Right', 0.98), (left, 'Right', 0.8)),
-                                    detection((right, 'Right', 0.98))]
-    clock = [i / 30 for i in range(8)] + [1.0, 1.1, 1.2, 1.8]
-    with patch('camera.cv2.VideoCapture', return_value=device), \
-            patch('camera.time.perf_counter', side_effect=clock), \
-            patch('camera.create_holistic', return_value=holistic), \
-            patch('camera.mp.solutions.hands.Hands', return_value=fallback) as create_fallback:
+        device = Mock()
+        device.read.return_value = (True, image)
+        device.set.side_effect = set_property
+        device.get.side_effect = lambda prop: selected_format
+        restored_device = Mock()
+        restored_device.read.return_value = (True, image)
+        devices = iter((device, restored_device))
+
+        def open_device(*_):
+            nonlocal selected_format
+            selected_format = original_format
+            return next(devices)
+
+        output = StringIO()
+        with patch('camera.cv2.VideoCapture', side_effect=open_device) as open_camera, \
+                patch('camera.time.perf_counter', side_effect=camera_time), \
+                patch('camera.create_holistic'), redirect_stderr(output):
+            with WebcamCapture(0) as capture:
+                device.set.assert_any_call(cv2.CAP_PROP_FOURCC, MJPG)
+                assert open_camera.call_count == (1 if mjpg_fps == 30 else 2)
+                if mjpg_fps == 10:
+                    device.release.assert_called_once()
+                with patch('camera.time.perf_counter', side_effect=count(0, 0.5)):
+                    for _ in range(11):
+                        capture.read()
+        expected_camera_fps = 30 if mjpg_fps == 30 else 15
+        assert (f'camera at startup {expected_camera_fps:.1f} | MediaPipe input 2.0 | target 30'
+                in output.getvalue())
+
+    unavailable_mode = Mock()
+    unavailable_mode.read.return_value = (False, None)
+    working_mode = Mock()
+    working_mode.read.return_value = (True, image)
+    with patch('camera.cv2.VideoCapture', side_effect=[unavailable_mode, working_mode]), \
+            patch('camera.create_holistic'):
         with WebcamCapture(0) as capture:
-            original = capture.read()
-            create_fallback.assert_not_called()
-            recovered = capture.read()
-            assert recovered.has_hands and recovered.landmarks.pose_landmarks is pose
-            np.testing.assert_array_equal(recovered.coordinates, original.coordinates)
-            np.testing.assert_array_equal(capture.read().coordinates, original.coordinates)
-            duplicate = capture.read()
-            assert duplicate.landmarks.left_hand_landmarks is None
-            assert duplicate.landmarks.right_hand_landmarks is right
-        create_fallback.assert_called_once()
-        fallback.reset.assert_called_once()
-        fallback.close.assert_called_once()
+            assert capture.read().image is image
+    unavailable_mode.release.assert_called_once()
+    assert all(call.args[0] != cv2.CAP_PROP_FPS for call in working_mode.set.call_args_list)
 
 
 def check_live_session(coordinates, target):
@@ -247,14 +263,13 @@ def main():
         invalid.capture(4.5, coordinates)
         assert invalid.capture(5.3, coordinates)[0] == 'invalid'
     check_camera()
-    check_hand_fallback()
+    check_camera_fps()
     check_live_session(coordinates, target)
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
     print('PASS: themed model vocabulary, both variants of ฉัน, and the 10-sign limit')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
     print('PASS: score-only trials print only the target score from 0.0% to 100.0%')
     print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')
-    print('PASS: per-frame hand fallback, left/right feature order, and duplicate-hand rejection')
 
 
 if __name__ == '__main__':
