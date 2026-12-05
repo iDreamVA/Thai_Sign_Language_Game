@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from camera import WebcamCapture, extract_coordinates
+from lesson_scoring import LessonScorer
 from recognition import LiveRecognitionSession, WordTestSession
 from sign_catalog import CATEGORIES, MODEL_VARIANT_NOTES, SignCatalog
 from tsl_inference import SignPredictor
@@ -72,6 +73,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--category', choices=CATEGORIES, help='Recognize only words from this category')
     mode.add_argument('--target', help='Thai target word or exact sign_id for one-word testing')
+    parser.add_argument('--references', type=Path,
+                        help='Use a lesson reference bank (.npz) to score the selected target')
     parser.add_argument('--score-only', action='store_true',
                         help='Print only the target score per valid webcam trial, without saving CSV')
     parser.add_argument('--trials', type=int, default=10, help='Number of separately recorded target trials')
@@ -83,6 +86,8 @@ def main():
         parser.error('--trials must be at least 1')
     if args.score_only and (not args.target or args.self_check or args.list_words or args.list_categories):
         parser.error('--score-only requires --target in webcam mode')
+    if args.references is not None and (not args.target or args.self_check or args.list_words or args.list_categories):
+        parser.error('--references requires --target in webcam mode')
 
     metadata = json.loads((args.model_dir / 'metadata.json').read_text(encoding='utf-8'))
     catalog = SignCatalog(metadata)
@@ -107,9 +112,19 @@ def main():
         except ValueError as exc:
             parser.error(str(exc))
 
-    torch.set_num_threads(max(1, min(torch.get_num_threads(), 4)))
-    predictor = SignPredictor(args.model_dir)
-    predictor.validate_webcam_model()
+    lesson_scorer = None
+    predictor = None
+    if args.references is not None:
+        try:
+            lesson_scorer = LessonScorer(args.references)
+        except (OSError, TypeError, ValueError, KeyError) as exc:
+            parser.error(f'เปิดไฟล์ท่าอ้างอิงไม่ได้: {exc}')
+        if target['sign_id'] not in lesson_scorer.references:
+            parser.error(f'ไฟล์นี้ไม่มีท่าอ้างอิงสำหรับ {target["sign_id"]}')
+    else:
+        torch.set_num_threads(max(1, min(torch.get_num_threads(), 4)))
+        predictor = SignPredictor(args.model_dir)
+        predictor.validate_webcam_model()
     if args.self_check:
         with mp.solutions.holistic.Holistic(model_complexity=1) as detector:
             blank = detector.process(np.zeros((480, 640, 3), dtype=np.uint8))
@@ -122,7 +137,7 @@ def main():
         output_dir = None if args.score_only else args.results_dir
         test = WordTest(target, args.trials, args.window_seconds, output_dir,
                         args.camera, metadata['confidence_threshold'])
-        session = WordTestSession(predictor, test, score_only=args.score_only)
+        session = WordTestSession(predictor, test, score_only=args.score_only, lesson_scorer=lesson_scorer)
     else:
         category_sign_ids = None
         if args.category:

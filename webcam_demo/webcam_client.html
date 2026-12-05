@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทดลองภาษามือไทย · MediaPipe + LSTM</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1f3f5; color: #19232b; font: 1rem/1.55 Tahoma, system-ui, sans-serif; }
+  main { max-width: 73rem; margin: auto; padding: clamp(1rem, 3vw, 2.5rem); }
+  h1 { margin: 0 0 1.25rem; font-size: clamp(1.35rem, 3vw, 1.9rem); }
+  h2 { margin: 1.1rem 0 0.25rem; font-size: 1rem; }
+  p { margin: 0; overflow-wrap: anywhere; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem); gap: 1rem; align-items: start; }
+  .preview { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: #19232b; border-radius: 0.625rem; }
+  video, .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  video { transform: scaleX(-1); }
+  .preview p { z-index: 1; margin: 0.75rem; padding: 0.4rem 0.7rem; border-radius: 0.375rem; color: white; background: #19232be6; text-align: center; }
+  .panel { display: grid; gap: 0.55rem; min-width: 0; background: white; padding: 1.15rem; border: 1px solid #d8dee4; border-radius: 0.625rem; }
+  .guide, .secondary { color: #42515e; font-size: 0.9rem; }
+  .guide { margin-top: 0.7rem; }
+  .trial { margin: 0.35rem 0 0; padding: 0.8rem; background: #e9f3ff; border-radius: 0.375rem; }
+  #status { font-weight: bold; }
+  #timer { font-size: 1.8rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+  #prediction { font-size: clamp(1.4rem, 4vw, 1.9rem); font-weight: bold; }
+  #target-result { margin-top: 0.25rem; font-weight: bold; }
+  #target-result[data-verdict="match"] { color: #176044; }
+  #target-result[data-verdict="miss"] { color: #903d23; }
+  progress { width: 100%; accent-color: #185dab; }
+  button, select { min-width: 0; width: 100%; font: inherit; border: 1px solid #a5b2bf; border-radius: 0.375rem; padding: 0.45rem 0.65rem; background: white; color: inherit; }
+  button { cursor: pointer; }
+  #capture { border-color: #15569f; background: #185dab; color: white; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #1a6bbb; outline-offset: 2px; }
+  details { margin-top: 1.25rem; }
+  summary { cursor: pointer; }
+  pre { overflow: auto; padding: 0.8rem; background: white; border: 1px solid #d8dee4; border-radius: 0.375rem; }
+  details p { margin-top: 0.65rem; }
+  @media (max-width: 780px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<main>
+  <h1>ทดลองภาษามือไทย · MediaPipe + LSTM</h1>
+  <div class="workspace">
+    <section aria-label="ภาพเว็บแคม">
+      <div class="preview" id="stage">
+        <video id="video" autoplay muted playsinline aria-label="ภาพสดจากเว็บแคม"></video>
+        <img id="annotated" alt="ภาพเว็บแคมพร้อมเส้นข้อต่อมือจาก MediaPipe" hidden>
+        <p id="camera-status" role="status">เปิดกล้องเพื่อเริ่ม</p>
+      </div>
+      <p class="guide">ทำทีละหนึ่งท่า ให้เห็นใบหน้า ไหล่ และมือทั้งสองข้าง</p>
+    </section>
+    <section class="panel" aria-label="คำเป้าหมายและผลทำนาย">
+      <label for="target">คำเป้าหมาย</label>
+      <select id="target" disabled><option value="">ทำนายอิสระ</option></select>
+      <div class="trial">
+        <p id="status" role="status">เปิดกล้องเพื่อเริ่มรอบ</p>
+        <p id="timer" role="timer" hidden></p>
+        <progress id="time-bar" max="1" value="0" aria-label="เวลาที่เหลือ" hidden></progress>
+      </div>
+      <h2>ท่าที่โมเดลทำนาย</h2>
+      <p id="prediction">รอเริ่มทำท่า</p>
+      <p id="confidence">ความมั่นใจ — %</p>
+      <progress id="confidence-bar" max="100" value="0" aria-label="ความมั่นใจของคำทำนาย"></progress>
+      <p class="secondary" id="sign-id"></p>
+      <p class="secondary" id="timing"></p>
+      <p id="target-result" role="status"></p>
+      <p class="secondary" id="summary"></p>
+      <button type="button" id="capture" disabled>เริ่มรอบทดสอบ (Space)</button>
+      <button type="button" id="camera">เปิดกล้อง</button>
+    </section>
+  </div>
+  <details>
+    <summary>ข้อมูลที่ส่งและผลจาก API</summary>
+    <pre id="input">POST /api/v1/predict</pre>
+    <pre id="output">รอผลการทำนาย</pre>
+    <p><a href="/docs">เอกสาร API</a> · <a href="/api/v1/model">รายการรหัสท่า</a></p>
+  </details>
+</main>
+<script>
+  const get = id => document.getElementById(id);
+  const video = get('video');
+  const annotated = get('annotated');
+  const camera = get('camera');
+  const capture = get('capture');
+  const targetSelect = get('target');
+  const cameraStatus = get('camera-status');
+  const status = get('status');
+  const timer = get('timer');
+  const timeBar = get('time-bar');
+  const input = get('input');
+  const output = get('output');
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  const targets = new Map();
+  const prepareMs = 1500;
+  const captureMs = 2000;
+  const frameInterval = 100;
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let stream;
+  let openingCamera = false;
+  let previewSocket;
+  let previewUrl;
+  let round;
+  let matches = 0;
+  let trials = 0;
+
+  function updateControls() {
+    camera.disabled = openingCamera;
+    camera.textContent = stream ? 'ปิดกล้อง (Esc)' : 'เปิดกล้อง';
+    capture.disabled = openingCamera || !stream || Boolean(round);
+    targetSelect.disabled = targets.size === 0 || Boolean(round);
+  }
+
+  function drawCameraFrame() {
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  }
+
+  function clearOverlay() {
+    annotated.hidden = true;
+    annotated.removeAttribute('src');
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+  }
+
+  function openPreview() {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(`${protocol}//${location.host}/api/v1/preview`);
+    previewSocket = socket;
+
+    let sentAt;
+    async function sendFrame() {
+      if (socket !== previewSocket || socket.readyState !== WebSocket.OPEN) return;
+      drawCameraFrame();
+      const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.75));
+      if (socket !== previewSocket || socket.readyState !== WebSocket.OPEN) return;
+      if (!jpeg) {
+        socket.close();
+        return;
+      }
+      sentAt = performance.now();
+      socket.send(jpeg);
+    }
+
+    socket.addEventListener('open', sendFrame);
+    socket.addEventListener('message', event => {
+      if (socket !== previewSocket) return;
+      const previousUrl = previewUrl;
+      previewUrl = URL.createObjectURL(event.data);
+      annotated.src = previewUrl;
+      annotated.hidden = false;
+      cameraStatus.hidden = true;
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+      setTimeout(sendFrame, Math.max(0, frameInterval - (performance.now() - sentAt)));
+    });
+    socket.addEventListener('close', () => {
+      if (socket !== previewSocket) return;
+      clearOverlay();
+      cameraStatus.textContent = 'เส้น MediaPipe ขาดการเชื่อมต่อ เปิดกล้องใหม่เพื่อลองอีกครั้ง';
+      cameraStatus.hidden = false;
+    });
+  }
+
+  function stopCamera(message = 'ปิดกล้องแล้ว') {
+    round?.abort();
+    round = null;
+    openingCamera = false;
+    const socket = previewSocket;
+    previewSocket = null;
+    socket?.close();
+    clearOverlay();
+    stream?.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+    cameraStatus.textContent = message;
+    cameraStatus.hidden = false;
+    status.textContent = 'เปิดกล้องเพื่อเริ่มรอบ';
+    hideTimer();
+    updateControls();
+  }
+
+  camera.addEventListener('click', async () => {
+    if (stream) {
+      stopCamera();
+      return;
+    }
+    openingCamera = true;
+    updateControls();
+    cameraStatus.textContent = 'กำลังเปิดกล้อง…';
+    try {
+      if (!navigator.mediaDevices) throw new Error('เปิดหน้านี้ผ่าน localhost หรือ HTTPS');
+      const opened = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
+      });
+      if (!openingCamera) {
+        opened.getTracks().forEach(track => track.stop());
+        return;
+      }
+      stream = opened;
+      video.srcObject = stream;
+      await video.play();
+      if (stream !== opened) return;
+      const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      get('stage').style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+      opened.getVideoTracks()[0].addEventListener('ended', () => {
+        if (stream === opened) stopCamera('สัญญาณกล้องหยุด');
+      });
+      cameraStatus.textContent = 'กำลังเริ่ม MediaPipe…';
+      openPreview();
+      status.textContent = 'กด Space เพื่อเริ่มรอบ';
+      openingCamera = false;
+      updateControls();
+      capture.focus({ preventScroll: true });
+    } catch (error) {
+      stopCamera(`เปิดกล้องไม่ได้ (${error.message})`);
+    } finally {
+      openingCamera = false;
+      updateControls();
+    }
+  });
+
+  function showTime(remaining, duration) {
+    timer.textContent = `เหลือ ${(Math.max(0, remaining) / 1000).toFixed(1)} วินาที`;
+    timeBar.value = Math.max(0, remaining / duration);
+    timer.hidden = timeBar.hidden = false;
+  }
+
+  function hideTimer() {
+    timer.hidden = timeBar.hidden = true;
+  }
+
+  function showPrediction(prediction) {
+    const confidence = prediction ? prediction.raw_confidence * 100 : 0;
+    get('prediction').textContent = prediction
+      ? (prediction.rejected_low_confidence ? 'ยังไม่มั่นใจ' : prediction.thai)
+      : 'รอเริ่มทำท่า';
+    get('confidence').textContent = prediction ? `ความมั่นใจ ${confidence.toFixed(1)}%` : 'ความมั่นใจ — %';
+    get('confidence-bar').value = confidence;
+    get('sign-id').textContent = prediction?.rejected_low_confidence
+      ? `คำที่ใกล้ที่สุด ${prediction.raw_sign_id}` : (prediction?.sign_id ?? '');
+  }
+
+  function showTargetResult(target, prediction) {
+    if (!target || !prediction) return;
+    const matched = !prediction.rejected_low_confidence && prediction.sign_id === target.sign_id;
+    trials += 1;
+    matches += Number(matched);
+    const score = (prediction.probabilities[target.index] * 100).toFixed(1);
+    const verdict = matched ? 'ตรงคำเป้าหมาย' : 'ทายไม่ตรงคำเป้าหมาย';
+    get('target-result').textContent = `${verdict} · คะแนนคำเป้าหมาย ${score}%`;
+    get('target-result').dataset.verdict = matched ? 'match' : 'miss';
+    get('summary').textContent = `ตรงคำเป้าหมาย ${matches}/${trials} รอบ (${(matches / trials * 100).toFixed(1)}%)`;
+  }
+
+  async function startRound() {
+    if (capture.disabled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const target = targets.get(targetSelect.value);
+    const sign = target?.thai ?? 'หนึ่งคำ';
+    round = controller;
+    updateControls();
+    showPrediction(null);
+    get('target-result').textContent = '';
+    get('timing').textContent = '';
+    output.textContent = '';
+    try {
+      status.textContent = `เตรียมทำท่า ${sign}`;
+      const readyAt = performance.now() + prepareMs;
+      while (!signal.aborted && performance.now() < readyAt) {
+        showTime(readyAt - performance.now(), prepareMs);
+        await wait(50);
+      }
+      if (signal.aborted) return;
+
+      status.textContent = `ทำท่า ${sign} ตอนนี้`;
+      const frames = [];
+      const startedAt = performance.now();
+      while (!signal.aborted) {
+        const timestamp_ms = performance.now() - startedAt;
+        if (frames.length && timestamp_ms - frames.at(-1).timestamp_ms > 600) {
+          status.textContent = 'จับภาพไม่ครบ รอบนี้ยังไม่นับ กด Space เพื่อลองใหม่';
+          return;
+        }
+        drawCameraFrame();
+        const jpeg_base64 = canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+        frames.push({ timestamp_ms, jpeg_base64 });
+        showTime(captureMs - timestamp_ms, captureMs);
+        if (timestamp_ms >= captureMs) break;
+        await wait(frameInterval);
+      }
+      if (signal.aborted) return;
+
+      hideTimer();
+      status.textContent = 'กำลังทำนาย';
+      input.textContent = `POST /api/v1/predict\n${frames.length} JPEG · ${canvas.width}×${canvas.height}\n` +
+        JSON.stringify({ frames: [{ timestamp_ms: frames[0].timestamp_ms, jpeg_base64: '…' }] }, null, 2);
+      const sentAt = performance.now();
+      const response = await fetch('/api/v1/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frames }),
+        signal,
+      });
+      const result = await response.json();
+      if (signal.aborted) return;
+      output.textContent = JSON.stringify(result, null, 2);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!result.prediction) {
+        status.textContent = 'ยังไม่พบมือ รอบนี้ยังไม่นับ กด Space เพื่อลองใหม่';
+        return;
+      }
+      showPrediction(result.prediction);
+      showTargetResult(target, result.prediction);
+      const duration = frames.at(-1).timestamp_ms - frames[0].timestamp_ms;
+      const fps = (frames.length - 1) * 1000 / duration;
+      get('timing').textContent = `จับภาพ ${fps.toFixed(1)} FPS · API ${Math.round(performance.now() - sentAt)} ms`;
+      status.textContent = 'กด Space เพื่อเริ่มรอบถัดไป';
+    } catch (error) {
+      if (!signal.aborted) status.textContent = `ทำนายไม่ได้ (${error.message})`;
+    } finally {
+      if (round === controller) {
+        round = null;
+        hideTimer();
+        updateControls();
+      }
+    }
+  }
+
+  async function loadTargets() {
+    try {
+      const response = await fetch('/api/v1/model');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const model = await response.json();
+      for (const sign of model.classes) {
+        if (sign.index === model.null_index) continue;
+        targets.set(sign.sign_id, sign);
+        targetSelect.add(new Option(sign.sign_id, sign.sign_id));
+      }
+      targetSelect.value = [...targets.values()].find(sign => sign.thai === 'สวัสดี')?.sign_id ?? '';
+      updateControls();
+    } catch {
+      get('summary').textContent = 'โหลดคำเป้าหมายไม่ได้ รีเฟรชหน้าเพื่อลองใหม่';
+    }
+  }
+
+  targetSelect.addEventListener('change', () => {
+    matches = trials = 0;
+    showPrediction(null);
+    get('target-result').textContent = '';
+    get('summary').textContent = '';
+    get('timing').textContent = '';
+    if (stream) status.textContent = 'กด Space เพื่อเริ่มรอบ';
+  });
+  capture.addEventListener('click', startRound);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && stream) stopCamera();
+    if (event.code === 'Space' && !event.repeat && !event.target.closest?.('button, select, summary, a')) {
+      if (capture.disabled) return;
+      event.preventDefault();
+      startRound();
+    }
+  });
+  window.addEventListener('pagehide', () => stopCamera());
+  loadTargets();
+</script>
+</html>
