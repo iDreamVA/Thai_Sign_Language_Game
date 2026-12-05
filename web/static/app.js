@@ -283,7 +283,7 @@ function renderHome() {
   <section class="home wrap">
     <div class="hero">
       <div class="hero-text">
-        <h1><span>ฝึกภาษามือไทย</span><span class="ac">คือง่ายอะ</span></h1>
+        <h1><span>ฝึกภาษามือ</span><span class="ac">คือง่ายอะ</span></h1>
         <div class="cta">
           <a class="btn p" href="#/learn/${start.id}/${firstUnlearned(start)}">เริ่มเรียน ${I.arrow}</a>
           <p>ดูคลิป ทำท่าตามหน้ากล้อง แล้วดูว่าทำได้ตรงกี่&nbsp;%</p>
