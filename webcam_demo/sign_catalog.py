@@ -1,14 +1,35 @@
-"""Model vocabulary and its Thai word categories."""
+"""Themed Thai Sign Language practice vocabulary and variant references."""
 
 
 CATEGORIES = {
-    'greetings': ('ทักทายและมารยาทพื้นฐาน', 'สวัสดี ขอบคุณ ขอโทษ สบายดี ไม่เป็นไร โชคดี'),
-    'family': ('แนะนำตัวเองและครอบครัว', 'ชื่อ อายุ ฉัน คุณ แม่ พี่ น้อง แฟน ยาย'),
-    'questions': ('คำถามพื้นฐาน', 'ทำไม อะไร ที่ไหน'),
-    'daily': ('กิจกรรมในชีวิตประจำวัน', 'กิน ข้าว ไป ทำงาน เรียน อยู่บ้าน เที่ยว ถาม เรียก วันนี้ พรุ่งนี้'),
-    'feelings': ('แสดงความรู้สึกต่อตัวเอง',
-                 'รัก ชอบ ไม่ชอบ คิดถึง โกรธ เหงา กลัว เหนื่อย ง่วง เสียใจ เศร้า หิว อิ่ม ไม่สบาย เข้าใจ'),
-    'other': ('อื่น ๆ', ''),
+    'greetings': ('Greetings and Courtesy', 'สวัสดี สบายดี ขอบคุณ ขอโทษ'),
+    'questions': ('Basic Questions', 'ทำไม ที่ไหน อะไร'),
+    'family': ('Introductions and Family', 'ฉัน คุณ ชื่อ น้อง พี่ ยาย แฟน แม่ แมว'),
+    'daily': ('Daily Activities', 'กิน ทำงาน เที่ยว เรียน ไป อยู่บ้าน'),
+    'feelings': ('Feelings and Physical States', 'ดี ชอบ ง่วง กลัว เหงา เหนื่อย ร้อน โกรธ'),
+    'places': ('Places', 'กรุงเทพ ตลาด บ้าน โรงเรียน'),
+    'time': ('Days and Time', 'วันนี้ พรุ่งนี้ เช้า วันหยุด'),
+    'life': ('Life Events and Relationships', 'เกิด แต่งงาน โสด ด้วยกัน'),
+    'food': ('Food', 'ข้าว ไข่ ขนมปัง'),
+    'communication': ('Communication', 'ภาษามือ หูหนวก ถาม เรียก อย่า'),
+}
+
+# Notes use the TSL-51 data card and dictionary entries checked for this catalog.
+MODEL_VARIANT_NOTES = {
+    'ฉัน_var_1': 'วางมือที่อก ใช้สุภาพหรือในบริบททั่วไป',
+    'ฉัน_var_2': 'ชี้ตัวเอง ใช้กับคนสนิท',
+    'สวัสดี_อายุเท่ากันหรือน้อยกว่า': 'ใช้กับคนวัยเดียวกันหรืออายุน้อยกว่า',
+    'ขอโทษ_อายุเท่ากันหรือน้อยกว่า': 'ลูบฝ่ามือ ใช้กับคนวัยเดียวกันหรืออายุน้อยกว่า',
+    'สบายดี_var_1': 'รูปทั่วไป',
+    'ขอบคุณ_เปิดมือสองข้าง': 'รูปทั่วไปแบบเปิดมือสองข้าง',
+    'ร้อน_สองมือ': 'ใช้สองมือ · ท่าที่ 1 https://www.th-sl.com/7399/',
+    'ถาม_ทำท่ามือถามไปยังผู้นั้น': 'ทำท่าไปทางผู้ที่ถูกถาม',
+    'ไป_var_2': ('คลิปพจนานุกรมที่รอเทียบกับ sign_id · ท่าที่ 1 https://www.th-sl.com/29131/ '
+                 '· ท่าที่ 2 https://www.th-sl.com/23813/ · ท่าที่ 3 https://www.th-sl.com/19224/'),
+    'ไข่_var_2': ('คลิปพจนานุกรมที่รอเทียบกับ sign_id · ท่าที่ 1 https://www.th-sl.com/29237/ '
+                  '· ท่าที่ 2 https://www.th-sl.com/42406/'),
+    'หูหนวก_var_2': ('คลิปพจนานุกรมที่รอเทียบกับ sign_id · https://www.th-sl.com/17695/ '
+                    '· ท่าที่ 1 https://www.th-sl.com/20090/'),
 }
 
 
@@ -21,14 +42,14 @@ class SignCatalog:
         return self._metadata['classes']
 
     def grouped_classes(self):
-        category_by_word = {
-            word: category for category, (_, words) in CATEGORIES.items() for word in words.split()
-        }
-        groups = {category: [] for category in CATEGORIES}
+        by_word = {}
         for item in self.classes:
             if item['index'] != self._metadata['null_index']:
-                groups[category_by_word.get(item['thai'], 'other')].append(item)
-        return groups
+                by_word.setdefault(item['thai'], []).append(item)
+        return {
+            category: [item for word in words.split() for item in by_word.get(word, ())]
+            for category, (_, words) in CATEGORIES.items()
+        }
 
     def resolve_target(self, target):
         exact = [item for item in self.classes if item['sign_id'] == target]

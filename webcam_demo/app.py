@@ -13,7 +13,7 @@ import torch
 
 from camera import WebcamCapture, extract_coordinates
 from recognition import LiveRecognitionSession, WordTestSession
-from sign_catalog import CATEGORIES, SignCatalog
+from sign_catalog import CATEGORIES, MODEL_VARIANT_NOTES, SignCatalog
 from tsl_inference import SignPredictor
 from tsl_preprocess import INPUT_FEATURES
 from word_test import WordTest
@@ -24,8 +24,8 @@ APP_DIR = Path(__file__).resolve().parent
 
 def print_category(category, classes):
     title, _ = CATEGORIES[category]
-    words = dict.fromkeys(item['thai'] for item in classes)
-    print(f"{category} | {title} | {len(words)} คำ | {', '.join(words) or '—'}", flush=True)
+    names = ', '.join(dict.fromkeys(item['thai'] for item in classes))
+    print(f"{category} | {title} | {len(classes)} ท่า | {names or '—'}", flush=True)
 
 
 @contextmanager
@@ -65,9 +65,10 @@ def main():
                         help='Window backend; auto uses OpenCV if Tk cannot load')
     parser.add_argument('--window-seconds', type=float, default=2.0)
     parser.add_argument('--self-check', action='store_true', help='Check model and landmark pipeline without opening the camera')
-    parser.add_argument('--list-words', action='store_true', help='List class names and exact sign IDs')
+    parser.add_argument('--list-words', action='store_true',
+                        help='List model sign IDs and usage notes for the selected category')
     parser.add_argument('--list-categories', action='store_true',
-                        help='List categories and their supported Thai words')
+                        help='List category names, Thai words and supported sign counts')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--category', choices=CATEGORIES, help='Recognize only words from this category')
     mode.add_argument('--target', help='Thai target word or exact sign_id for one-word testing')
@@ -92,7 +93,10 @@ def main():
     classes = catalog.grouped_classes()[args.category] if args.category else catalog.classes
     if args.list_words:
         for item in classes:
-            print(f"{item['thai']}\t{item['sign_id']}")
+            sign_id = item['sign_id']
+            note = MODEL_VARIANT_NOTES.get(sign_id) if args.category else None
+            suffix = f'\t{note}' if note else ''
+            print(f"{item['thai']}\t{sign_id}{suffix}")
         return
     if args.category and not classes:
         parser.error(f'โมเดลนี้ไม่มีคำในหมวด {args.category} ใช้ --list-categories เพื่อดูหมวดที่มีคำ')
