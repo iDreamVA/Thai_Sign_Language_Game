@@ -2,6 +2,8 @@
 
 โปรเจกต์ทดลองรู้จำคำภาษามือไทยผ่านเว็บแคม ใช้ MediaPipe จับจุดบนร่างกายและ LSTM ชั้นเดียวแบบทิศทางเดียว โหมด `geometry_motion` จำแนก 52 คลาสจากชุดข้อมูล TSL‑51 (51 รูปท่าและคลาส `null_act`) โมเดลที่เทรนแล้วอยู่ในโปรเจกต์ เปิดกล้องและทดสอบได้ด้วย CPU โดยดาวน์โหลดชุดข้อมูล TSL‑51 เพิ่มเฉพาะตอนเทรนใหม่
 
+สำหรับต่อเข้ากับเว็บ ใช้ [Docker Webcam API](webcam_demo/WEBCAM_API.md) เพื่อส่งภาพจากกล้องในเบราว์เซอร์และรับผลทำนายเป็น JSON คู่มือมีคำสั่งรัน ตัวอย่างหน้าเว็บ และสัญญา input/output
+
 ## 1. ดาวน์โหลดโปรเจกต์
 
 คู่มือนี้ใช้ **Windows 10/11 แบบ x64 (Intel/AMD)** และ **PowerShell** เตรียมอินเทอร์เน็ตสำหรับติดตั้งครั้งแรกและเว็บแคมสำหรับโหมดกล้อง
@@ -81,7 +83,7 @@ py -3.11 -m venv .\webcam_demo\.venv
 # ดูคำสั่งและตัวเลือกทั้งหมด
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --help
 
-# ดูหมวด คำศัพท์ทั้งหมด และ sign_id เฉพาะหมวดครอบครัว
+# ดูหมวด คำศัพท์ทั้งหมด และรูปท่าในหมวดแนะนำตัวและครอบครัว
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --list-categories
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --list-words
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --list-words --category family
@@ -109,7 +111,7 @@ py -3.11 -m venv .\webcam_demo\.venv
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\review_model.py --bundle .\bundle\tsl51_plain_lstm_bundle --output .\webcam_demo\reports\plain_lstm_word_report.csv
 ```
 
-- หมวดที่ใช้กับ `--category` มี `greetings`, `family`, `questions`, `daily`, `feelings` และ `other`
+- หมวดที่ใช้กับ `--category` มี `greetings`, `questions`, `family`, `daily`, `feelings`, `places`, `time`, `life`, `food` และ `communication` ดูจำนวนรูปท่า บริบทการใช้ และแหล่งอ้างอิงใน [คู่มือหมวดคำศัพท์](webcam_demo/README.md#หมวดคำศัพท์)
 - ในโหมด `--target` กด `Space` เพื่อเริ่มแต่ละรอบ โปรแกรมให้เตรียมตัว 1.5 วินาที แล้วเก็บภาพ 2 วินาที ใช้ `--trials` เพื่อเปลี่ยนจากค่าเริ่มต้น 10 รอบ และใช้ `sign_id` เต็มเมื่อคำหนึ่งมีหลายรูปท่า ผลอยู่ใน `webcam_demo/sessions/*_word_test.csv`
 - ใช้ `--score-only` คู่กับ `--target` เพื่อดูความมั่นใจของโมเดลสำหรับคำเป้าหมายในรอบที่เก็บภาพสำเร็จ เทอร์มินัลจะแสดงตัวเลขอย่าง `82.4%` ใช้ `--target` แบบปกติเมื่อต้องการบันทึก CSV
 - ค่าเริ่มต้นของกล้องคือ `--camera 0` และ `--ui auto` ซึ่งจะใช้ OpenCV หากเปิด Tk ไม่ได้ `--window-seconds` ตั้งได้ตั้งแต่ `0.5` ถึง `10`

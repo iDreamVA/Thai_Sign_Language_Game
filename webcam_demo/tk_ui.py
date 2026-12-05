@@ -20,7 +20,7 @@ class TkWebcamApp(WebcamApp):
         root = self._root
         target = self._session.target
         seconds = self._session.seconds
-        root.title('ทดลองภาษามือไทย · MediaPipe + LSTM')
+        root.title('ฝึกตามท่าอ้างอิง' if self._session.is_lesson else 'ทดลองภาษามือไทย · MediaPipe + LSTM')
         root.option_add('*Font', ('Tahoma', 11))
         root.protocol('WM_DELETE_WINDOW', root.quit)
         root.bind('<Escape>', lambda event: root.quit())
@@ -37,7 +37,8 @@ class TkWebcamApp(WebcamApp):
             if not self._session.score_only:
                 ttk.Label(panel, text=target['sign_id'], wraplength=320).pack(anchor='w')
         if not self._session.score_only:
-            ttk.Label(panel, text='ท่าที่โมเดลทำนาย', font=('Tahoma', 16)).pack(anchor='w', pady=(12, 16))
+            heading = 'ผลเทียบกับท่าอ้างอิง' if self._session.is_lesson else 'ท่าที่โมเดลทำนาย'
+            ttk.Label(panel, text=heading, font=('Tahoma', 16)).pack(anchor='w', pady=(12, 16))
             self._label(panel, 'word', font=('Tahoma', 28), wraplength=320).pack(anchor='w')
             self._label(panel, 'confidence', font=('Tahoma', 20)).pack(anchor='w', pady=16)
             self._confidence_bar = ttk.Progressbar(panel, maximum=100, length=300)
@@ -53,7 +54,8 @@ class TkWebcamApp(WebcamApp):
         ttk.Label(panel, text=f'ทำครั้งละหนึ่งท่าในช่วงประมาณ {seconds:g} วินาที\nให้เห็นใบหน้า ไหล่ และมือทั้งสองข้าง',
                   wraplength=320).pack(anchor='w', pady=12)
         if not self._session.score_only:
-            ttk.Label(panel, text='เปอร์เซ็นต์คือความมั่นใจของคำทำนาย', wraplength=320).pack(anchor='w', pady=8)
+            note = 'เปอร์เซ็นต์แสดงความคล้ายกับท่าอ้างอิง' if self._session.is_lesson else 'เปอร์เซ็นต์คือความมั่นใจของคำทำนาย'
+            ttk.Label(panel, text=note, wraplength=320).pack(anchor='w', pady=8)
         button_text = 'เริ่มรอบทดสอบ (Space)' if target is not None else 'เริ่มจับท่าใหม่ (Space)'
         ttk.Button(panel, text=button_text, command=self._reset).pack(fill='x', pady=(20, 8))
         ttk.Button(panel, text='ปิดกล้อง (Esc)', command=root.quit).pack(fill='x')

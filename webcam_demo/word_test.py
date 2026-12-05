@@ -60,9 +60,12 @@ class WordTest:
         return 'ready', elapsed
 
     def predict(self, predictor):
+        return predictor.predict_landmarks(*self.landmark_sequence())
+
+    def landmark_sequence(self):
         timestamps = np.array([sample[0] for sample in self.samples])
         points = np.stack([sample[1] for sample in self.samples])
-        return predictor.predict_landmarks(points, (timestamps - timestamps[0]) * 1000)
+        return points, (timestamps - timestamps[0]) * 1000
 
     def save_result(self, prediction):
         matched = (not prediction['rejected_low_confidence']
@@ -80,6 +83,22 @@ class WordTest:
             'camera': self.camera_index, 'window_seconds': self.seconds,
             'threshold': self.threshold, 'captured_frames': len(self.samples),
         }
+        return self._save_row(row)
+
+    def save_lesson_result(self, score):
+        return self._save_row({
+            'trial': len(self.results) + 1,
+            'timestamp': datetime.now().astimezone().isoformat(),
+            'target_sign_id': self.target['sign_id'], 'target_thai': self.target['thai'],
+            'similarity': score.similarity,
+            'distance': score.distance,
+            'handshape_error': score.handshape_error, 'position_error': score.position_error,
+            'within_cutoff': int(score.within_cutoff),
+            'camera': self.camera_index, 'window_seconds': self.seconds,
+            'captured_frames': len(self.samples),
+        })
+
+    def _save_row(self, row):
         if self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             new_file = not self.path.exists()

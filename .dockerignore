@@ -1,0 +1,13 @@
+**
+!webcam_demo/
+webcam_demo/**
+!webcam_demo/camera.py
+!webcam_demo/tsl_inference.py
+!webcam_demo/tsl_preprocess.py
+!webcam_demo/requirements.txt
+!webcam_demo/requirements-api.txt
+!webcam_demo/webcam_api.py
+!webcam_demo/webcam_client.html
+!webcam_demo/model/
+!webcam_demo/model/metadata.json
+!webcam_demo/model/model.torchscript.pt

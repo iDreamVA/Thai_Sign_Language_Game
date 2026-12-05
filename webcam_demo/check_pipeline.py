@@ -129,14 +129,19 @@ def main():
     assert np.isclose(sum(prediction['probabilities']), 1.0)
     catalog = SignCatalog(predictor.metadata)
     groups = catalog.grouped_classes()
-    assert {name: len({item['thai'] for item in items}) for name, items in groups.items()} == {
-        'greetings': 4, 'family': 8, 'questions': 3, 'daily': 11, 'feelings': 6, 'other': 18,
-    }
-    assert {item['sign_id'] for item in groups['family'] if item['thai'] == 'ฉัน'} == {'ฉัน_var_1', 'ฉัน_var_2'}
-    assert 'กรุงเทพ' in {item['thai'] for item in groups['other']}
+    counts = {name: len(items) for name, items in groups.items()}
+    assert counts == {
+        'greetings': 4, 'questions': 3, 'family': 10, 'daily': 6, 'feelings': 8,
+        'places': 4, 'time': 4, 'life': 4, 'food': 3, 'communication': 5,
+    } and max(counts.values()) <= 10
+    assert [item['sign_id'] for item in groups['family'][:2]] == ['ฉัน_var_1', 'ฉัน_var_2']
+    assert {item['thai'] for item in groups['communication']} == {'ภาษามือ', 'หูหนวก', 'ถาม', 'เรียก', 'อย่า'}
+    assert [item['thai'] for item in groups['greetings']] == ['สวัสดี', 'สบายดี', 'ขอบคุณ', 'ขอโทษ']
     assert sorted(item['index'] for items in groups.values() for item in items) == [
-        item['index'] for item in predictor.metadata['classes'] if item['index'] != predictor.metadata['null_index']
+        item['index'] for item in predictor.metadata['classes']
+        if item['index'] != predictor.metadata['null_index']
     ]
+    assert groups['family'][-1] == catalog.resolve_target('แมว')
     target = catalog.resolve_target('ขอบคุณ')
     assert target['sign_id'] == 'ขอบคุณ_เปิดมือสองข้าง'
     check_score_only(target, len(predictor.metadata['classes']), image, result)
@@ -192,7 +197,7 @@ def main():
     check_camera()
     check_live_session(coordinates, target)
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
-    print('PASS: category coverage, both variants of ฉัน, and exclusion of the null class')
+    print('PASS: themed model vocabulary, both variants of ฉัน, and the 10-sign limit')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
     print('PASS: score-only trials print only the target score from 0.0% to 100.0%')
     print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')

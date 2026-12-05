@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from lesson_scoring import InsufficientTracking
+
 
 @dataclass
 class RecognitionStatus:
@@ -22,6 +24,7 @@ class RecognitionStatus:
 
 class RecognitionSession(ABC):
     score_only = False
+    is_lesson = False
 
     def __init__(self, predictor, seconds, target=None):
         self._predictor = predictor
@@ -39,7 +42,7 @@ class RecognitionSession(ABC):
 
     def _clear_prediction(self):
         self.view.word = 'รอเริ่มทำท่า'
-        self.view.confidence = 'ความมั่นใจ — %'
+        self.view.confidence = 'ความคล้ายต้นฉบับ — %' if self.is_lesson else 'ความมั่นใจ — %'
         self.view.confidence_percent = 0
         self.view.sign_id = ''
 
@@ -122,12 +125,15 @@ class LiveRecognitionSession(RecognitionSession):
 
 
 class WordTestSession(RecognitionSession):
-    def __init__(self, predictor, word_test, *, score_only=False):
+    def __init__(self, predictor, word_test, *, score_only=False, lesson_scorer=None):
         super().__init__(predictor, word_test.seconds, word_test.target)
         self._word_test = word_test
+        self._lesson_scorer = lesson_scorer
+        self.is_lesson = lesson_scorer is not None
         self.score_only = score_only
+        self._clear_prediction()
         if not self.score_only:
-            self.view.test_summary = word_test.summary()
+            self.view.test_summary = word_test.summary() if lesson_scorer is None else ''
 
     def reset(self, now):
         test = self._word_test
@@ -155,6 +161,9 @@ class WordTestSession(RecognitionSession):
             self._finish_trial()
 
     def _finish_trial(self):
+        if self._lesson_scorer is not None:
+            self._finish_lesson()
+            return
         test = self._word_test
         prediction = test.predict(self._predictor)
         row = test.save_result(prediction)
@@ -172,3 +181,28 @@ class WordTestSession(RecognitionSession):
               f"ทำนาย {row['predicted_thai']} | มั่นใจ {row['top_confidence'] * 100:.1f}% | "
               f"{verdict} | {self.view.test_summary}", flush=True)
         print(f'ผลทดสอบ {test.path}', flush=True)
+
+    def _finish_lesson(self):
+        test = self._word_test
+        try:
+            result = self._lesson_scorer.score(test.target['sign_id'], *test.landmark_sequence())
+        except InsufficientTracking as exc:
+            self.view.test_result = ''
+            self.view.status = str(exc)
+            return
+        row = test.save_lesson_result(result)
+        similarity = f'{result.similarity:.1f}%'
+        if self.score_only:
+            self.view.test_result = similarity
+            self.view.status = 'กด Space เพื่อฝึกรอบถัดไป'
+            print(similarity, flush=True)
+            return
+        self.view.word = test.target['thai']
+        self.view.sign_id = test.target['sign_id']
+        self.view.confidence = f'ความคล้ายต้นฉบับ {similarity}'
+        self.view.confidence_percent = result.similarity
+        verdict = 'ใกล้เคียงท่าอ้างอิง' if result.within_cutoff else 'ลองเทียบท่ากับต้นฉบับอีกครั้ง'
+        self.view.test_result = f'{verdict}\nความคลาดเคลื่อนรูปมือ {result.handshape_error:.2f} · ตำแหน่ง {result.position_error:.2f}'
+        self.view.test_summary = f'ฝึก {row["trial"]}/{test.trials} รอบ'
+        self.view.status = 'บันทึกผลรอบนี้แล้ว กด Space เพื่อฝึกรอบถัดไป'
+        print(f'{test.target["thai"]} | ความคล้ายต้นฉบับ {similarity} | {verdict}', flush=True)

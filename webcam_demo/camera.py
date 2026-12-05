@@ -14,6 +14,13 @@ POSE_INDICES = (11, 12, 13, 14, 15, 16)
 FACE_INDICES = (105, 70, 300, 334, 61, 291)
 
 
+def create_holistic():
+    return mp.solutions.holistic.Holistic(
+        model_complexity=1, smooth_landmarks=True,
+        min_detection_confidence=0.5, min_tracking_confidence=0.5,
+    )
+
+
 def extract_coordinates(result):
     """Left hand, right hand, six pose points, six face points -> [54, 3]."""
     coordinates = np.full((54, 3), np.nan, dtype=np.float32)
@@ -84,10 +91,7 @@ class WebcamCapture:
                                    'ลองปิดแอปที่ใช้กล้อง หรือเปลี่ยน --camera 1')
             self._camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
             self._camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-            self._holistic = mp.solutions.holistic.Holistic(
-                model_complexity=1, smooth_landmarks=True,
-                min_detection_confidence=0.5, min_tracking_confidence=0.5,
-            )
+            self._holistic = create_holistic()
         except BaseException:
             self._close()
             raise
