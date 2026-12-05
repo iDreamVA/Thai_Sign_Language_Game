@@ -1,0 +1,51 @@
+{
+  "selected_feature_mode": "geometry_motion_fingers",
+  "best_epoch": 7,
+  "confidence_threshold": 0.23,
+  "temperature": 1.35586829246331,
+  "split_sizes": {
+    "train": 7479,
+    "val": 201,
+    "calib": 156,
+    "test": 391
+  },
+  "test": {
+    "tsl51_user": {
+      "argmax": {
+        "accuracy": 0.5754475703324808,
+        "macro_precision": 0.6069567734301896,
+        "macro_recall": 0.5868589743589744,
+        "macro_f1": 0.5559792256784684,
+        "clips": 391,
+        "evaluated_classes": 52
+      },
+      "threshold": {
+        "accuracy": 0.5677749360613811,
+        "macro_precision": 0.6286819926554089,
+        "macro_recall": 0.5753052503052504,
+        "macro_f1": 0.5611724260598346,
+        "clips": 391,
+        "evaluated_classes": 52
+      },
+      "confidence_before": {
+        "ece": 0.1740764922508968,
+        "nll": 1.6578845351069076,
+        "brier": 0.6168440816149494
+      },
+      "confidence_after": {
+        "ece": 0.06304993915334386,
+        "nll": 1.5490617280808368,
+        "brier": 0.5907438998007774
+      },
+      "signer_count": 1,
+      "word_display_rate": 0.8721227621483376,
+      "displayed_word_accuracy": 0.6392961876832844,
+      "false_activation_rate": 0.8
+    }
+  },
+  "export": {
+    "model_bytes": 1306758,
+    "cpu_model_forward_median_ms": 1.9477284999993572,
+    "cpu_threads": 1
+  }
+}
