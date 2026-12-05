@@ -311,7 +311,7 @@ function renderLearnList() {
   view.innerHTML = `
   <section class="list wrap">
     <div class="list-head"><h1>เลือกหมวดเรียน</h1><span>${DATA.categories.length} หมวด · ${totalWords()} คำ</span></div>
-    <div class="grid2">${DATA.categories.map((c) => {
+    <div class="grid2 lgrid">${DATA.categories.map((c) => {
       const n = c.words.length, done = learnedCount(c), passed = quizState(c) === 'pass';
       const state = passed ? 'ผ่านแล้ว' : done ? `${done}/${n}` : 'ยังไม่เริ่ม';
       return `<article class="card lcard${passed ? ' done' : ''}">
