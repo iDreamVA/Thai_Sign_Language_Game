@@ -79,6 +79,8 @@ def main():
                         help='Print only the target score per valid webcam trial, without saving CSV')
     parser.add_argument('--trials', type=int, default=10, help='Number of separately recorded target trials')
     parser.add_argument('--results-dir', type=Path, default=APP_DIR / 'sessions')
+    parser.add_argument('--save-landmarks', action='store_true',
+                        help='Save landmark CSVs for target trials in the results directory')
     args = parser.parse_args()
     if not 0.5 <= args.window_seconds <= 10:
         parser.error('--window-seconds must be between 0.5 and 10')
@@ -88,6 +90,9 @@ def main():
         parser.error('--score-only requires --target in webcam mode')
     if args.references is not None and (not args.target or args.self_check or args.list_words or args.list_categories):
         parser.error('--references requires --target in webcam mode')
+    if args.save_landmarks and (not args.target or args.score_only or args.references is not None
+                                or args.self_check or args.list_words or args.list_categories):
+        parser.error('--save-landmarks requires a standard --target trial')
 
     metadata = json.loads((args.model_dir / 'metadata.json').read_text(encoding='utf-8'))
     catalog = SignCatalog(metadata)
@@ -136,7 +141,7 @@ def main():
     if target is not None:
         output_dir = None if args.score_only else args.results_dir
         test = WordTest(target, args.trials, args.window_seconds, output_dir,
-                        args.camera, metadata['confidence_threshold'])
+                        args.camera, metadata['confidence_threshold'], save_landmarks=args.save_landmarks)
         session = WordTestSession(predictor, test, score_only=args.score_only, lesson_scorer=lesson_scorer)
     else:
         category_sign_ids = None

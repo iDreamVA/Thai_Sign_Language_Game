@@ -35,6 +35,7 @@
   summary { cursor: pointer; }
   pre { overflow: auto; padding: 0.8rem; background: white; border: 1px solid #d8dee4; border-radius: 0.375rem; }
   details p { margin-top: 0.65rem; }
+  #download-timing { width: auto; margin-top: 0.65rem; }
   @media (max-width: 780px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 </style>
 <main>
@@ -69,6 +70,12 @@
     </section>
   </div>
   <details>
+    <summary>ผลวัดเวลาตอบกลับ</summary>
+    <p class="secondary">วัดจากเฟรมสุดท้ายจนถึงรอบวาดผลบนหน้าจอ ข้อมูลอยู่ในแท็บนี้จนกว่าจะรีเฟรชหรือปิดหน้า</p>
+    <p id="timing-summary" aria-live="polite">ยังไม่มีผลวัดเวลา</p>
+    <button type="button" id="download-timing" disabled>ดาวน์โหลด CSV</button>
+  </details>
+  <details>
     <summary>ข้อมูลที่ส่งและผลจาก API</summary>
     <pre id="input">POST /api/v1/predict</pre>
     <pre id="output">รอผลการทำนาย</pre>
@@ -91,6 +98,7 @@
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
   const targets = new Map();
+  const timings = [];
   const prepareMs = 1500;
   const captureMs = 2000;
   const frameInterval = 100;
@@ -100,6 +108,7 @@
   let previewSocket;
   let previewUrl;
   let round;
+  let modelInfo;
   let matches = 0;
   let trials = 0;
 
@@ -252,8 +261,58 @@
     get('summary').textContent = `ตรงคำเป้าหมาย ${matches}/${trials} รอบ (${(matches / trials * 100).toFixed(1)}%)`;
   }
 
+  function afterResultFrame(signal) {
+    return new Promise(resolve => {
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => finish(performance.now()));
+      });
+      const cancel = () => finish(null);
+      function finish(timestamp) {
+        cancelAnimationFrame(frame);
+        signal.removeEventListener('abort', cancel);
+        resolve(timestamp);
+      }
+      signal.addEventListener('abort', cancel, { once: true });
+    });
+  }
+
+  function summarizeTiming(resultStatus, label) {
+    const values = timings.filter(sample => sample.result === resultStatus)
+      .map(sample => sample.end_to_end_ms).sort((first, second) => first - second);
+    if (!values.length) return '';
+    const middle = Math.floor(values.length / 2);
+    const median = (values[Math.floor((values.length - 1) / 2)] + values[middle]) / 2;
+    const p95 = values[Math.ceil(values.length * 0.95) - 1];
+    return `${label} ${values.length} รอบ · มัธยฐาน ${Math.round(median)} ms · P95 ${Math.round(p95)} ms`;
+  }
+
+  function recordTiming(sample) {
+    timings.push(sample);
+    get('timing-summary').textContent = [
+      summarizeTiming('predicted', 'ได้คำทำนาย'),
+      summarizeTiming('no_hands', 'ไม่พบมือ'),
+    ].filter(Boolean).join(' / ');
+    get('download-timing').disabled = false;
+  }
+
+  get('download-timing').addEventListener('click', () => {
+    if (!timings.length) return;
+    const columns = Object.keys(timings[0]);
+    const rows = timings.map(sample => columns.map(column =>
+      `"${String(sample[column] ?? '').replaceAll('"', '""')}"`).join(','));
+    const csv = new Blob(['\uFEFF', [columns.join(','), ...rows].join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(csv);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'thai-sign-webcam-timing.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
   async function startRound() {
-    if (capture.disabled) return;
+    if (capture.disabled || document.hidden) return;
     const controller = new AbortController();
     const { signal } = controller;
     const target = targets.get(targetSelect.value);
@@ -279,7 +338,7 @@
       while (!signal.aborted) {
         const timestamp_ms = performance.now() - startedAt;
         if (frames.length && timestamp_ms - frames.at(-1).timestamp_ms > 600) {
-          status.textContent = 'จับภาพไม่ครบ รอบนี้ยังไม่นับ กด Space เพื่อลองใหม่';
+          status.textContent = 'จับภาพไม่ครบ รอบนี้ยังไม่นับ กดเริ่มรอบทดสอบเพื่อลองใหม่';
           return;
         }
         drawCameraFrame();
@@ -303,19 +362,38 @@
         signal,
       });
       const result = await response.json();
+      const responseAt = performance.now();
       if (signal.aborted) return;
       output.textContent = JSON.stringify(result, null, 2);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      if (!result.prediction) {
-        status.textContent = 'ยังไม่พบมือ รอบนี้ยังไม่นับ กด Space เพื่อลองใหม่';
-        return;
+      if (result.prediction) {
+        showPrediction(result.prediction);
+        showTargetResult(target, result.prediction);
+        status.textContent = 'กดเริ่มรอบทดสอบเพื่อลองอีกครั้ง';
+      } else {
+        status.textContent = 'ยังไม่พบมือ รอบนี้ยังไม่นับ กดเริ่มรอบทดสอบเพื่อลองใหม่';
       }
-      showPrediction(result.prediction);
-      showTargetResult(target, result.prediction);
       const duration = frames.at(-1).timestamp_ms - frames[0].timestamp_ms;
       const fps = (frames.length - 1) * 1000 / duration;
-      get('timing').textContent = `จับภาพ ${fps.toFixed(1)} FPS · API ${Math.round(performance.now() - sentAt)} ms`;
-      status.textContent = 'กด Space เพื่อเริ่มรอบถัดไป';
+      const apiMs = responseAt - sentAt;
+      get('timing').textContent = `จับภาพ ${fps.toFixed(1)} FPS · API ${Math.round(apiMs)} ms`;
+      const displayedAt = await afterResultFrame(signal);
+      if (displayedAt === null) return;
+      const endToEndMs = displayedAt - (startedAt + frames.at(-1).timestamp_ms);
+      get('timing').textContent += ` · ถึงหน้าจอ ${Math.round(endToEndMs)} ms`;
+      recordTiming({
+        result: result.status,
+        target_sign_id: target?.sign_id,
+        camera_width: canvas.width,
+        camera_height: canvas.height,
+        captured_frames: frames.length,
+        capture_fps: Number(fps.toFixed(2)),
+        api_ms: Number(apiMs.toFixed(2)),
+        end_to_end_ms: Number(endToEndMs.toFixed(2)),
+        model_sha256: modelInfo?.model_sha256,
+        model_sequence_frames: modelInfo?.sequence_frames,
+        model_confidence_threshold: modelInfo?.confidence_threshold,
+      });
     } catch (error) {
       if (!signal.aborted) status.textContent = `ทำนายไม่ได้ (${error.message})`;
     } finally {
@@ -332,6 +410,7 @@
       const response = await fetch('/api/v1/model');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const model = await response.json();
+      modelInfo = model;
       for (const sign of model.classes) {
         if (sign.index === model.null_index) continue;
         targets.set(sign.sign_id, sign);
@@ -359,6 +438,12 @@
       if (capture.disabled) return;
       event.preventDefault();
       startRound();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && round) {
+      round.abort();
+      status.textContent = 'สลับออกจากหน้าเว็บ กดเริ่มรอบทดสอบเพื่อลองอีกครั้ง';
     }
   });
   window.addEventListener('pagehide', () => stopCamera());

@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 from io import BytesIO
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -77,6 +78,7 @@ def main():
     assert call("/health") == (200, {"status": "ready"})
     status, model = call("/api/v1/model")
     assert status == 200 and len(model["classes"]) == 52
+    assert re.fullmatch(r"[0-9a-f]{64}", model["model_sha256"])
     assert model["classes"][model["null_index"]]["sign_id"] == "null_act"
     status, schema = call("/openapi.json")
     assert status == 200 and "post" in schema["paths"]["/api/v1/predict"]

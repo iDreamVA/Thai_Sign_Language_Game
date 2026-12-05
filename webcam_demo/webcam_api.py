@@ -2,6 +2,7 @@
 
 from base64 import b64decode
 from contextlib import asynccontextmanager
+from hashlib import file_digest
 from io import BytesIO
 from pathlib import Path
 from time import perf_counter
@@ -62,6 +63,7 @@ class SignClass(BaseModel):
 
 
 class ModelInfo(BaseModel):
+    model_sha256: str
     sequence_frames: int
     input_features: int
     confidence_threshold: float
@@ -71,9 +73,13 @@ class ModelInfo(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    predictor = SignPredictor(APP_DIR / "model")
+    model_dir = APP_DIR / "model"
+    predictor = SignPredictor(model_dir)
     predictor.validate_webcam_model()
+    with (model_dir / "model.torchscript.pt").open("rb") as model_file:
+        model_sha256 = file_digest(model_file, "sha256").hexdigest()
     app.state.predictor = predictor
+    app.state.model_info = {**predictor.metadata, "model_sha256": model_sha256}
     yield
 
 
@@ -99,7 +105,7 @@ def health():
 
 @app.get("/api/v1/model", response_model=ModelInfo)
 def model_info(request: Request):
-    return request.app.state.predictor.metadata
+    return request.app.state.model_info
 
 
 def decode_rgb_jpeg(data: bytes):

@@ -1,0 +1,2 @@
+﻿trial,timestamp,target_sign_id,target_thai,predicted_sign_id,predicted_thai,raw_sign_id,top_confidence,target_probability,matched,rejected_low_confidence,camera,window_seconds,threshold,captured_frames,landmark_file
+1,2026-12-05T20:59:26.941521+07:00,คุณ_var_1,คุณ,ภาษามือ_var_1,ภาษามือ,ภาษามือ_var_1,0.36930322647094727,0.09895732998847961,0,0,0,2.0,0.15,20,20261205_205851_569309_word_test_1_landmarks.csv

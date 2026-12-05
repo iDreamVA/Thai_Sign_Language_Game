@@ -32,20 +32,26 @@ def check_camera():
     unavailable.isOpened.return_value = False
     device = Mock()
     device.isOpened.return_value = True
+    device.get.return_value = 0
     device.read.return_value = (True, image)
     detector = Mock()
     detector.process.return_value = landmarks
+    fallback = Mock()
+    fallback.process.return_value = SimpleNamespace(multi_hand_landmarks=None, multi_handedness=None)
     with patch('camera.cv2.VideoCapture', side_effect=[unavailable, device]), \
-            patch('camera.mp.solutions.holistic.Holistic', return_value=detector):
+            patch('camera.mp.solutions.holistic.Holistic', return_value=detector), \
+            patch('camera.mp.solutions.hands.Hands', return_value=fallback):
         with WebcamCapture(0) as capture:
             frame = capture.read()
             rgb = detector.process.call_args.args[0]
-            np.testing.assert_array_equal(rgb, image[:, :, ::-1])
+            assert (rgb > image[:, :, ::-1]).all()
             assert not rgb.flags.writeable
-            np.testing.assert_array_equal(np.asarray(frame.preview()), rgb[:, ::-1, :])
+            assert not frame.has_hands
+            np.testing.assert_array_equal(np.asarray(frame.preview()), image[:, ::-1, ::-1])
     unavailable.release.assert_called_once()
     device.release.assert_called_once()
     detector.close.assert_called_once()
+    fallback.close.assert_called_once()
     device.reset_mock()
     with patch('camera.cv2.VideoCapture', return_value=device), \
             patch('camera.mp.solutions.holistic.Holistic', side_effect=RuntimeError('startup failed')):
@@ -55,6 +61,52 @@ def check_camera():
         except RuntimeError as exc:
             assert str(exc) == 'startup failed'
     device.release.assert_called_once()
+
+
+def check_hand_fallback():
+    left, right = landmark_list(21), landmark_list(21)
+    for point in right.landmark:
+        point.x += 0.5
+    pose = landmark_list(33)
+
+    def holistic_result(left=None, right=None):
+        return SimpleNamespace(left_hand_landmarks=left, right_hand_landmarks=right,
+                               pose_landmarks=pose, face_landmarks=None)
+
+    def detection(*candidates):
+        return SimpleNamespace(multi_hand_landmarks=[hand for hand, _, _ in candidates],
+                               multi_handedness=[SimpleNamespace(classification=[
+                                   SimpleNamespace(label=label, score=score)
+                               ]) for _, label, score in candidates])
+
+    device = Mock()
+    device.get.return_value = 0
+    device.read.return_value = True, np.full((16, 16, 3), 120, dtype=np.uint8)
+    holistic = Mock()
+    holistic.process.side_effect = [holistic_result(left, right), holistic_result(),
+                                    holistic_result(right=right), holistic_result(right=right)]
+    fallback = Mock()
+    fallback.process.side_effect = [detection((left, 'Right', 0.95), (right, 'Left', 0.95)),
+                                    detection((right, 'Right', 0.98), (left, 'Right', 0.8)),
+                                    detection((right, 'Right', 0.98))]
+    clock = [i / 30 for i in range(8)] + [1.0, 1.1, 1.2, 1.8]
+    with patch('camera.cv2.VideoCapture', return_value=device), \
+            patch('camera.time.perf_counter', side_effect=clock), \
+            patch('camera.create_holistic', return_value=holistic), \
+            patch('camera.mp.solutions.hands.Hands', return_value=fallback) as create_fallback:
+        with WebcamCapture(0) as capture:
+            original = capture.read()
+            create_fallback.assert_not_called()
+            recovered = capture.read()
+            assert recovered.has_hands and recovered.landmarks.pose_landmarks is pose
+            np.testing.assert_array_equal(recovered.coordinates, original.coordinates)
+            np.testing.assert_array_equal(capture.read().coordinates, original.coordinates)
+            duplicate = capture.read()
+            assert duplicate.landmarks.left_hand_landmarks is None
+            assert duplicate.landmarks.right_hand_landmarks is right
+        create_fallback.assert_called_once()
+        fallback.reset.assert_called_once()
+        fallback.close.assert_called_once()
 
 
 def check_live_session(coordinates, target):
@@ -195,12 +247,14 @@ def main():
         invalid.capture(4.5, coordinates)
         assert invalid.capture(5.3, coordinates)[0] == 'invalid'
     check_camera()
+    check_hand_fallback()
     check_live_session(coordinates, target)
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
     print('PASS: themed model vocabulary, both variants of ฉัน, and the 10-sign limit')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
     print('PASS: score-only trials print only the target score from 0.0% to 100.0%')
     print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')
+    print('PASS: per-frame hand fallback, left/right feature order, and duplicate-hand rejection')
 
 
 if __name__ == '__main__':
