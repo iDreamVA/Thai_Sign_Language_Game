@@ -174,7 +174,8 @@ class LearningAPI:
         return {"isFinished": True, "message": "Congratulation! ทำแบบทดสอบครบทุกคำแล้ว"}
 
 
-def create_app(model_dir=DEFAULT_MODEL_DIR, progress_path=PROJECT_ROOT / 'progress.json'):
+def create_app(model_dir=DEFAULT_MODEL_DIR, progress_path=PROJECT_ROOT / 'data' / 'progress.json'):
+    progress_path.parent.mkdir(parents=True, exist_ok=True)
     return LearningAPI(model_dir, progress_path).app
 
 

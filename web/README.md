@@ -10,8 +10,9 @@
 เปิด Docker Desktop ในโหมด Linux containers แล้วรันจากโฟลเดอร์หลัก
 
 ```powershell
+mkdir -Force .\data
 docker build --platform linux/amd64 -t thai-sign-web .
-docker run --rm --name thai-sign-web -p 127.0.0.1:8000:8000 --mount "type=bind,source=$((Get-Location).Path)\web\static\clips,target=/app/web/static/clips,readonly" thai-sign-web
+docker run --rm --name thai-sign-web -p 127.0.0.1:8000:8000 --mount "type=bind,source=$((Get-Location).Path)\web\static\clips,target=/app/web/static/clips,readonly" --mount "type=bind,source=$((Get-Location).Path)\data,target=/app/data" thai-sign-web
 ```
 
 ถ้ารันด้วย Python ให้สร้าง `.venv` ตาม README หลัก แล้วติดตั้งไลบรารี backend จาก `requirements.txt` ที่โฟลเดอร์หลัก
