@@ -830,18 +830,18 @@ body.fit .learn{height:auto;min-height:100%}
 .qz .qbox{display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .qz .quiz-q{margin:0;padding:0;order:0}
 .qz .qlabel{margin-bottom:10px}
-.qz .quiz-word{font-size:clamp(26px,3vw,44px);line-height:1.45;margin:0}
+.qz .quiz-word{font-size:clamp(44px,6vw,104px);line-height:1.35;font-weight:700;margin:0}
 .qz .qans{margin-top:14px}
 @media (max-width:639px){
   .qz .big-word{font-size:26px}
   .qz .qbox{padding:12px}
-  .qz .quiz-word{font-size:22px}
+  .qz .quiz-word{font-size:44px}
   .qz .qlabel{display:none}
 }
 @media (orientation:landscape) and (max-height:500px){
   .qz .qbox{padding:8px}
   .qz .word-row .seg{width:min(320px,45%)}
-  .qz .quiz-word{font-size:18px}
+  .qz .quiz-word{font-size:34px}
   .qz .qlabel{display:none}
   .qz .qans{margin-top:4px;font-size:13px;min-height:0}
 }
