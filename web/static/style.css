@@ -92,9 +92,10 @@ a.chip:hover,button.chip:hover{background:#232321;border-color:var(--line3)}
 
 /* ---------- หน้าแรก ---------- */
 .home{min-height:calc(100vh - 72px - 130px);display:flex;align-items:center}
-.hero{width:100%;display:grid;grid-template-columns:1fr minmax(0,856px);gap:64px;align-items:center;padding-top:48px;padding-bottom:48px}
-.hero-text{padding-left:23px}
-.hero h1{font-size:88px;line-height:1.42;font-weight:700;letter-spacing:-.01em}
+.hero{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:64px;align-items:center;padding-top:48px;padding-bottom:48px}
+.hero-text{padding-left:23px;min-width:0;container-type:inline-size}
+.hero h1 span{white-space:nowrap}
+.hero h1{--h1:88px;font-size:min(var(--h1),19cqi);line-height:1.42;font-weight:700;letter-spacing:-.01em}
 .hero h1 span{display:block}
 .hero .cta{display:flex;align-items:center;gap:20px;margin-top:40px;flex-wrap:wrap}
 .hero .cta .btn{height:57px;padding:0 30px;font-size:17px;gap:22px}
@@ -211,9 +212,9 @@ a.chip:hover,button.chip:hover{background:#232321;border-color:var(--line3)}
 /* ================= Tablet แนวนอน (Figma 1194) ================= */
 @media (max-width:1439px){
   :root{--pad:48px}
-  .hero{grid-template-columns:1fr 1fr;gap:48px}
+  .hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px}
   .hero-text{padding-left:0}
-  .hero h1{font-size:64px}
+  .hero h1{--h1:64px}
   .lcard{min-height:286px;padding:28px}
   .two{grid-template-columns:1fr 1fr}
   .clip .media{aspect-ratio:490/354}
@@ -235,7 +236,7 @@ a.chip:hover,button.chip:hover{background:#232321;border-color:var(--line3)}
   .nav-in{height:64px}
   .home{min-height:0;align-items:flex-start}
   .hero{grid-template-columns:1fr;gap:40px;padding-top:56px}
-  .hero h1{font-size:60px;line-height:1.35}
+  .hero h1{--h1:60px;line-height:1.35}
   .hero .cta{margin-top:28px}
   .hero .cta .btn{height:48px;padding:0 24px;font-size:16px;gap:14px}
   .hero .media{aspect-ratio:770/432}
@@ -278,7 +279,7 @@ a.chip:hover,button.chip:hover{background:#232321;border-color:var(--line3)}
   .foot{margin-top:24px}
   .foot-in{flex-direction:column;align-items:flex-start;justify-content:center;padding-top:20px;padding-bottom:20px;font-size:13px}
   .hero{padding-top:36px;gap:28px}
-  .hero h1{font-size:36px;line-height:1.4}
+  .hero h1{--h1:36px;line-height:1.4}
   .hero .cta{margin-top:20px;flex-direction:column;align-items:flex-start;gap:20px}
   .hero .cta p{font-size:15px}
   .hero .media{aspect-ratio:350/196}
@@ -481,7 +482,7 @@ body.fit .quiz{height:100%;padding-top:24px;padding-bottom:24px;align-items:stre
 @media (max-width:639px){ .foot{display:none} }
 /* แท็บเล็ตแนวตั้งจอใหญ่ (เช่น iPad Pro 13): ขยายขนาดตามจอ */
 @media (min-width:900px) and (max-width:1439px) and (orientation:portrait){
-  .hero h1{font-size:76px}
+  .hero h1{--h1:76px}
   .hero{padding-top:72px;gap:48px}
   .quiz-word{font-size:36px}
 }
@@ -727,7 +728,7 @@ body.fit .learn{height:auto;min-height:100%}
   /* หน้าแรก */
   .home{min-height:0}
   .hero{grid-template-columns:1fr 1fr;gap:28px;padding-top:20px;padding-bottom:20px}
-  .hero h1{font-size:40px;line-height:1.35}
+  .hero h1{--h1:40px;line-height:1.35}
   .hero .cta{margin-top:16px;flex-direction:column;align-items:flex-start;gap:10px}
   .hero .cta .btn{height:44px;padding:0 22px;font-size:15px;gap:12px}
   .hero .cta p{font-size:14px}
@@ -845,3 +846,44 @@ body.fit .learn{height:auto;min-height:100%}
   .qz .qlabel{display:none}
   .qz .qans{margin-top:4px;font-size:13px;min-height:0}
 }
+
+/* ================= คลิปท่า: ปุ่มวนซ้ำ / Space ================= */
+.clip video{object-fit:contain;background:#000} /* เห็นท่าเต็มตัวเสมอ ไม่ครอปมือหลุดกรอบตอนจอเตี้ย */
+.clip-ctrl{display:flex;gap:8px;align-items:center;min-width:0}
+.btn.tgl[aria-pressed="true"]{background:var(--ac-soft);border-color:var(--ac-line);color:var(--ac)}
+.btn kbd{font:inherit;font-size:.72em;font-weight:500;line-height:1;padding:3px 6px;border:1px solid var(--line3);border-radius:6px;color:var(--muted)}
+@media (max-width:1279px), (max-height:700px){ .btn kbd{display:none} }
+
+/* ================= ป้าย "ผ่านแล้ว" กลางกล้อง ================= */
+.pass-flash{position:absolute;inset:0;z-index:5;display:grid;place-items:center;pointer-events:none;background:rgba(15,15,14,.35);animation:pfFade 1.5s ease forwards}
+.pass-flash>div{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 34px;border-radius:20px;background:rgba(28,28,26,.92);border:1px solid var(--ac-line);box-shadow:0 0 0 6px var(--ac-soft),0 20px 60px rgba(0,0,0,.5);animation:winPop .45s cubic-bezier(.2,1.4,.4,1)}
+.pass-flash .pf-icon{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--ink)}
+.pass-flash .pf-icon svg{width:30px;height:30px;stroke-width:3}
+.pass-flash b{font-size:clamp(20px,2.2vw,30px);font-weight:700;color:var(--ac)}
+@keyframes pfFade{0%,75%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){ .pass-flash,.pass-flash>div{animation:none} }
+
+/* ================= แถบคะแนน: ต่ำกว่าเกณฑ์ = แดงส้ม, ถึงเกณฑ์ = เหลือง (โทนเดิม แต่ต่างกันชัด) ================= */
+.result{--low:#E5533D;--pass:#FFC83D}
+.result .track{height:6px;border-radius:3px;background:#2F2E2B}
+.result .track i{border-radius:3px}
+.result .track.near i{background:var(--low)} .result .track.ok i{background:var(--pass);box-shadow:0 0 10px rgba(255,200,61,.5)}
+.result .st.near,.result.near .pct{color:var(--low)} .result .st.ok,.result.ok .pct{color:var(--pass)}
+
+/* ================= toast "ผ่านแล้ว" ใต้กล้อง (หน้าเรียน) นับถอยหลังไปคำต่อไป ================= */
+.pass-toast{position:absolute;z-index:6;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;border-radius:16px;background:rgba(24,24,22,.94);border:1px solid rgba(255,200,61,.6);box-shadow:0 0 0 4px rgba(255,200,61,.12),0 16px 40px rgba(0,0,0,.5);animation:ptIn .35s cubic-bezier(.2,1.3,.4,1)}
+.pass-toast .pt-icon{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#FFC83D;color:#0F0F0E}
+.pass-toast .pt-icon svg{width:20px;height:20px;stroke-width:3}
+.pass-toast .pt-text{display:flex;flex-direction:column;line-height:1.3;min-width:0;margin-right:4px}
+.pass-toast .pt-text b{font-size:17px;font-weight:600;color:#FFC83D;white-space:nowrap}
+.pass-toast .pt-text span{font-size:13px;color:var(--muted);white-space:nowrap}
+.pass-toast .btn{flex:none}
+.pass-toast.stay #pt-stay{display:none}
+@keyframes ptIn{from{opacity:0;transform:translate(-50%,14px) scale(.96)}}
+@media (max-width:639px), (orientation:landscape) and (max-height:500px){
+  .pass-toast{bottom:8px;gap:8px;padding:8px}
+  .pass-toast .pt-icon{width:28px;height:28px} .pass-toast .pt-icon svg{width:16px;height:16px}
+  .pass-toast .pt-text b{font-size:14px} .pass-toast .pt-text span{font-size:11.5px}
+  .pass-toast .btn.sm{height:32px;padding:0 10px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){ .pass-toast{animation:none} }

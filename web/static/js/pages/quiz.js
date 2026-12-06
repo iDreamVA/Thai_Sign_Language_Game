@@ -1,6 +1,6 @@
 import { startQuizSession, nextQuizQuestion } from '../api.js';
 import { vocabulary, progress, QuizAttempt } from '../state.js';
-import { view, $, esc, pct, I, viewfinder, openModal } from '../ui.js';
+import { view, $, esc, pct, I, viewfinder, openModal, passFlash } from '../ui.js';
 import { Camera, readResult, setViewfinder } from '../camera.js';
 import { renderQuizList } from './lists.js';
 
@@ -72,6 +72,7 @@ export async function renderQuiz(catId) {
     $('#qans').innerHTML = ok ? '<b>ถูกต้อง</b>' : '<b>ข้ามข้อนี้</b>'; $('#qans').className = `qans show ${ok ? 'ok' : 'miss'}`;
     if (ok) {
       $('#st').className = 'st ok'; $('#st').textContent = 'ถูกต้อง';
+      passFlash($('#cam'), 'ถูกต้อง');
       $('#hint').textContent = attempt.index < n - 1 ? 'ไปข้อต่อไป…' : 'ครบทุกข้อแล้ว';
     }
     setTimeout(async () => {
@@ -90,8 +91,8 @@ export async function renderQuiz(catId) {
     const nxt = vocabulary.next(cat.id);
     if (passed) {
       openModal({
-        icon: I.check, title: `ผ่านหมวด${cat.title}แล้ว`, celebrate: correct === n,
-        text: `ถูก ${correct} จาก ${n} ข้อ` + (nxt ? ` หมวดต่อไปคือ ${nxt.title}` : ' ครบทุกหมวดแล้ว เก่งมาก'),
+        icon: I.check, title: `ผ่านหมวด${cat.title}แล้ว!`, celebrate: true,
+        text: `ได้ ${pct(score)}% (ถูก ${correct} จาก ${n} ข้อ)` + (nxt ? ` หมวดต่อไปคือ ${nxt.title}` : ' ครบทุกหมวดแล้ว เก่งมาก'),
         actions: [{ label: 'กลับหน้าแรก', onClick: () => { location.hash = '#/'; } },
           nxt ? { label: 'ไปหมวดต่อไป', primary: true, arrow: true, onClick: () => { location.hash = `#/learn/${nxt.id}/0`; } }
             : { label: 'ทำอีกครั้ง', primary: true, onClick: () => renderQuiz(cat.id) }],
@@ -100,7 +101,7 @@ export async function renderQuiz(catId) {
       openModal({
         icon: I.retry, title: `ยังไม่ผ่านหมวด${cat.title}`,
         text: `ได้ ${pct(score)}% (ถูก ${correct} จาก ${n} ข้อ) ต้องได้ ${pct(passScore)}% ขึ้นไปถึงจะผ่าน ลองทบทวนแล้วทำใหม่`,
-        actions: [{ label: 'ทบทวนก่อน', onClick: () => { location.hash = `#/learn/${cat.id}/0`; } },
+        actions: [{ label: 'ทบทวนก่อน', onClick: () => { location.hash = '#/learn'; } },
           { label: 'ทำอีกครั้ง', primary: true, onClick: () => renderQuiz(cat.id) }],
       });
     }
