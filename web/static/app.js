@@ -392,7 +392,7 @@ function renderQuizList() {
       const width = q ? pct(q.last) : 0;
       const btn = s === 'pass' ? `<a class="btn s sm" href="#/quiz/${c.id}">ทำอีกครั้ง</a>`
         : `<a class="btn p sm" href="#/quiz/${c.id}">${s === 'fail' ? 'ทำอีกครั้ง' : 'เริ่มทำ'} ${I.arrow}</a>`;
-      return `<article class="card qcard ${s}">
+      return `<article class="card qcard ${s}" data-cat="${c.id}">
         <div class="qcard-head"><h2>${esc(c.title)}</h2><span class="badge ${s}">${badge}</span></div>
         <p>${text}</p>
         <div class="qcard-foot"><div class="track ${s === 'fail' ? 'near' : ''}"><i style="width:${width}%"></i></div><span>${n} ข้อ</span>${btn}</div>
@@ -400,6 +400,14 @@ function renderQuizList() {
     }).join('') : '<div class="empty">ยังไม่มีหมวดในกลุ่มนี้</div>'}</div>
   </section>`;
   view.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { quizFilter = b.dataset.f; renderQuizList(); Fx.reveal(view, '.grid2 > *'); }; });
+  // คลิกที่ว่างในการ์ดก็เข้าแบบทดสอบหมวดนั้นได้ ไม่ต้องกดปุ่มอย่างเดียว
+  view.querySelectorAll('.qcard').forEach((card) => {
+    card.style.cursor = 'pointer';
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('a')) return;
+      location.hash = `#/quiz/${card.dataset.cat}`;
+    });
+  });
 }
 
 /* ================= เรียนรู้ ================= */
