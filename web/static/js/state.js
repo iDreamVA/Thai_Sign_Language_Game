@@ -49,12 +49,13 @@ class LearningProgress {
       if (!cat.progress) continue;
       const { learnedCount, quizzedCount, totalWords, isCompleted } = cat.progress;
 
-      // อัปเดตรายการคำที่เรียนแล้วตามจำนวนที่บันทึกใน backend
-      const existingLearned = this.#data.learned[cat.id] || [];
-      if (learnedCount === 0) {
+      // รายการคำที่เรียนแล้วตาม wordId ที่ backend บันทึกไว้ (backend เป็นตัวจริง)
+      // ไม่เดาจากจำนวน เพราะถ้าเรียนข้ามลำดับ การตัด N คำแรกจะติดเครื่องหมายผิดคำ
+      if (Array.isArray(cat.progress.learnedWordIds)) {
+        const ids = new Set(cat.progress.learnedWordIds);
+        this.#data.learned[cat.id] = cat.words.filter((w) => ids.has(w.wordId)).map((w) => w.word);
+      } else if (learnedCount === 0) {
         this.#data.learned[cat.id] = [];
-      } else if (existingLearned.length !== learnedCount) {
-        this.#data.learned[cat.id] = cat.words.slice(0, learnedCount).map((w) => w.word);
       }
 
       // อัปเดตสถานะการสอบของหมวด

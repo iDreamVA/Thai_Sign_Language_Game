@@ -58,7 +58,7 @@
   const catProgress = (c) => {
     const ids = c.words.map((w) => w.wordId);
     const learnedCount = ids.filter((i) => bp.learned.includes(i)).length, quizzedCount = ids.filter((i) => bp.quizzed.includes(i)).length;
-    return { learnedCount, quizzedCount, totalWords: ids.length, isCompleted: quizzedCount === ids.length };
+    return { learnedWordIds: ids.filter((i) => bp.learned.includes(i)), quizzedWordIds: ids.filter((i) => bp.quizzed.includes(i)), learnedCount, quizzedCount, totalWords: ids.length, isCompleted: quizzedCount === ids.length };
   };
   // เซสชันจำลองของ LearningSession / QuizSession (backend จำด้วย IP ที่นี่จำในแท็บ)
   const S = { learn: null, quiz: null, key: null };
