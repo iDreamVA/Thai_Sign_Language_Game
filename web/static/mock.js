@@ -127,12 +127,15 @@
   }
   paint();
 
-  const rerender = () => { if (typeof route === 'function') route(); };
+  // ตัวแปรของแอปมาจาก window.TSL (ตั้งไว้ใน js/main.js)
+  const rerender = () => { if (window.TSL) TSL.route(); };
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('[data-m],[data-a]');
     if (!b) return;
     if (b.dataset.m) return setMode(b.dataset.m);
     const a = b.dataset.a;
+    if (!window.TSL) return;
+    const { progress, store, toast, Camera, catById, markLearned, DATA } = TSL;
     togglePanel(false);
     if (a === 'clear') { progress.learned = {}; progress.quiz = {}; store.save(progress); toast('ล้างความคืบหน้าแล้ว'); return rerender(); }
     if (a === 'camReset') { localStorage.removeItem('tsl-camera-ok'); Camera.stop(); toast('ปิดกล้องแล้ว กดปุ่มเปิดกล้องเพื่อเปิดใหม่'); return rerender(); }

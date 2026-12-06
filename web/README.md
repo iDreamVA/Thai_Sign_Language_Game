@@ -48,7 +48,12 @@ repo นี้ยังไม่มีคลิปท่า ช่อง "ดู
 | `server.py` | เสิร์ฟหน้าเว็บ, `GET /api/words` รายการหมวดและคำ, `POST /api/frame` ทำนายท่า, `POST /api/reset` ล้างท่าที่เก็บไว้ |
 | `static/index.html` | โครงหน้าเว็บ แถบเมนู และกล่องข้อความ |
 | `static/style.css` | สไตล์ทั้งหมด รองรับจอคอม แท็บเล็ตแนวนอน/แนวตั้ง และมือถือ |
-| `static/app.js` | หน้าแรก เรียนรู้ แบบทดสอบ การเปิดกล้อง และการส่งภาพไปทำนาย |
+| `static/js/main.js` | จุดเริ่มต้น: โหลดรายการคำ แล้วเลือกหน้าตาม URL |
+| `static/js/api.js` | เรียก API ของเซิร์ฟเวอร์ทั้ง 3 ตัว (รูปแบบดูใน ASSETS.md) |
+| `static/js/state.js` | ข้อมูลหมวดและคำ และความคืบหน้าใน localStorage |
+| `static/js/camera.js` | เปิดกล้อง ส่งภาพไปทำนาย วาดจุดมือ และแปลผล |
+| `static/js/ui.js` | ของที่ใช้ร่วมกัน: ไอคอน กล่องข้อความ toast |
+| `static/js/pages/` | แต่ละหน้า: `home.js`, `lists.js` (เลือกหมวดเรียน/ทดสอบ), `learn.js`, `quiz.js` |
 | `static/effects.js` | เอฟเฟกต์ที่ดัดแปลงจาก [Magic UI](https://github.com/magicuidesign/magicui) (MIT): พลุเต็มจอตอนทำครบหรือสอบผ่าน, พลุสั้นตอนผ่านคำ, ตัวเลขวิ่ง, ค่อย ๆ ปรากฏ |
 | `static/mock.html`, `static/mock.js` | โหมดทดสอบ: กล้องจำลอง ผลทำนายจำลอง และแผงทางลัด |
 | `static/fonts/` | ฟอนต์ Mitr (SIL Open Font License) |
