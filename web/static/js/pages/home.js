@@ -16,20 +16,19 @@ export function renderHome() {
         </div>
       </div>
       <div class="media" id="demo">
-        <video src="${DEMO_CLIP}" playsinline preload="metadata"></video>
-        <button class="play" id="demo-play" aria-label="เล่นคลิปสอนใช้งาน">${I.play}</button>
+        <video src="${DEMO_CLIP}" autoplay muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1"></video>
       </div>
     </div>
   </section>`;
-  // คลิปสอนใช้เว็บ: เล่นในกล่องนี้อย่างเดียว ไม่พาไปหน้าอื่น
-  const box = $('#demo'), vid = $('#demo video'), play = $('#demo-play');
+  // คลิปสอนใช้เว็บ: เล่นเองแบบปิดเสียงและวนซ้ำ ไม่มีปุ่ม กดหยุดไม่ได้
+  const box = $('#demo'), vid = $('#demo video');
   const missing = () => {
-    vid.remove(); play.remove();
+    vid.remove();
     box.insertAdjacentHTML('beforeend', `<div class="media-msg"><div><b>ยังไม่มีคลิปสอนใช้งาน</b><span class="msg-t">วางไฟล์ไว้ที่ web/static/${DEMO_CLIP}</span></div></div>`);
   };
   vid.onerror = missing;
-  play.onclick = () => { vid.play().catch(() => {}); };
-  vid.onplay = () => { play.hidden = true; };
-  vid.onpause = vid.onended = () => { play.hidden = false; };
-  vid.onclick = () => (vid.paused ? vid.play() : vid.pause());
+  const keepPlaying = () => { if (document.contains(vid) && !document.hidden) vid.play().catch(() => {}); };
+  vid.onpause = keepPlaying; // ถ้ามีอะไรสั่งหยุด (เช่นเมนูคลิกขวา) ให้เล่นต่อ
+  vid.addEventListener('contextmenu', (e) => e.preventDefault());
+  keepPlaying();
 }
