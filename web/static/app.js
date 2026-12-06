@@ -292,9 +292,9 @@ function setViewfinder(data, cls) {
 }
 
 /* ================= หน้าแรก ================= */
+const DEMO_CLIP = 'clips/demo.mp4'; // คลิปสอนใช้เว็บในหน้าแรก
 function renderHome() {
   Camera.stop();
-  const greet = DATA.categories.flatMap((c) => c.words.map((w, i) => ({ c, w, i }))).find((x) => x.w.word === 'สวัสดี');
   view.innerHTML = `
   <section class="home wrap">
     <div class="hero">
@@ -306,18 +306,22 @@ function renderHome() {
         </div>
       </div>
       <div class="media" id="demo">
-        ${greet && greet.w.clip ? `<video src="${encodeURI(greet.w.clip)}" playsinline muted loop preload="metadata"></video>` : ''}
-        <button class="play" id="demo-play" aria-label="ดูตัวอย่างท่า สวัสดี">${I.play}</button>
-        <span class="tag bottom">สวัสดี · <b class="ac" id="demo-pct" style="font-weight:500">0%</b></span>
+        <video src="${DEMO_CLIP}" playsinline preload="metadata"></video>
+        <button class="play" id="demo-play" aria-label="เล่นคลิปสอนใช้งาน">${I.play}</button>
       </div>
     </div>
   </section>`;
-  setTimeout(() => Fx.number($('#demo-pct'), 82, { suffix: '%', ms: 1400 }), 350);
-  const vid = $('#demo video'), play = $('#demo-play');
-  play.onclick = () => {
-    if (vid) { vid.play(); play.hidden = true; vid.onclick = () => { vid.pause(); play.hidden = false; }; return; }
-    if (greet) location.hash = `#/learn/${greet.c.id}/${greet.i}`;
+  // คลิปสอนใช้เว็บ: เล่นในกล่องนี้อย่างเดียว ไม่พาไปหน้าอื่น
+  const box = $('#demo'), vid = $('#demo video'), play = $('#demo-play');
+  const missing = () => {
+    vid.remove(); play.remove();
+    box.insertAdjacentHTML('beforeend', `<div class="media-msg"><div><b>ยังไม่มีคลิปสอนใช้งาน</b><span class="msg-t">วางไฟล์ไว้ที่ web/static/${DEMO_CLIP}</span></div></div>`);
   };
+  vid.onerror = missing;
+  play.onclick = () => { vid.play().catch(() => {}); };
+  vid.onplay = () => { play.hidden = true; };
+  vid.onpause = vid.onended = () => { play.hidden = false; };
+  vid.onclick = () => (vid.paused ? vid.play() : vid.pause());
 }
 
 /* ================= เลือกหมวดเรียน ================= */
