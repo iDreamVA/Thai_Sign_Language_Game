@@ -887,3 +887,6 @@ body.fit .learn{height:auto;min-height:100%}
   .pass-toast .btn.sm{height:32px;padding:0 10px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){ .pass-toast{animation:none} }
+
+/* คลิปสอนใช้งานหน้าแรก: เล่นเองวนซ้ำ คลิกหยุดไม่ได้ */
+#demo video{pointer-events:none}
