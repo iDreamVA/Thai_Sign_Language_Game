@@ -38,6 +38,8 @@ class ProgressTracker:
         total = len(word_ids)
 
         return {
+            "learnedWordIds": [wid for wid in word_ids if wid in progress["learned"]],
+            "quizzedWordIds": [wid for wid in word_ids if wid in progress["quizzed"]],
             "learnedCount": learned_count,
             "quizzedCount": quizzed_count,
             "totalWords": total,

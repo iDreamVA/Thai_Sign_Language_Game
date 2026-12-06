@@ -84,12 +84,27 @@ export async function renderLearn(catId, index) {
   $('#next').onclick = () => {
     if (index < n - 1) { location.hash = `#/learn/${cat.id}/${index + 1}`; return; }
     activeLearnCatId = null;
+    const left = cat.words.filter((w) => !progress.isLearned(cat.id, w.word));
+    if (left.length === 0) {
+      // ผ่านครบทุกคำจริง: ชวนไปทำแบบทดสอบ
+      openModal({
+        icon: I.check, title: `ครบ ${n} คำแล้ว`, celebrate: true,
+        text: `ต่อไปเป็นแบบทดสอบ ${n} ข้อ รอบนี้ไม่มีคลิปให้ดู ทำจากที่จำได้`,
+        chips: cat.words.map((w) => w.word),
+        actions: [{ label: 'ทบทวนก่อน', onClick: () => { location.hash = '#/learn'; } },
+          { label: 'เริ่มแบบทดสอบ', primary: true, arrow: true, onClick: () => { location.hash = `#/quiz/${cat.id}`; } }],
+      });
+      return;
+    }
+    // ยังผ่านไม่ครบ: บอกว่าเหลือคำไหน แล้วพาไปทำคำแรกที่ยังไม่ผ่าน (หรือจะข้ามไปแบบทดสอบก็ได้)
+    const first = cat.words.indexOf(left[0]);
     openModal({
-      icon: I.playLine, title: `ครบ ${n} คำแล้ว`,
-      text: `ต่อไปเป็นแบบทดสอบ ${n} ข้อ รอบนี้ไม่มีคลิปให้ดู ทำจากที่จำได้`,
-      chips: cat.words.map((w) => w.word), celebrate: progress.learnedCount(cat) === n, // พลุเฉพาะตอนทำท่าผ่านครบทุกคำจริง
-      actions: [{ label: 'ทบทวนก่อน', onClick: () => { location.hash = '#/learn'; } },
-        { label: 'เริ่มแบบทดสอบ', primary: true, arrow: true, onClick: () => { location.hash = `#/quiz/${cat.id}`; } }],
+      icon: I.playLine, title: `ยังเหลืออีก ${left.length} คำ`,
+      text: `ผ่านแล้ว ${n - left.length} จาก ${n} คำ คำที่ยังไม่ผ่านคือ`,
+      chips: left.map((w) => w.word),
+      actions: [{ label: 'เริ่มแบบทดสอบเลย', onClick: () => { location.hash = `#/quiz/${cat.id}`; } },
+        first === index ? { label: 'ทำคำนี้ต่อ', primary: true } // คำที่ค้างคือคำนี้เอง: อยู่หน้านี้ต่อ
+          : { label: 'ไปทำคำที่เหลือ', primary: true, arrow: true, onClick: () => { location.hash = `#/learn/${cat.id}/${first}`; } }],
     });
   };
 
