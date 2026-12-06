@@ -11,7 +11,7 @@
 
 ```powershell
 docker build --platform linux/amd64 -t thai-sign-web .
-docker run --rm --name thai-sign-web -p 127.0.0.1:8000:8000 thai-sign-web
+docker run --rm --name thai-sign-web -p 127.0.0.1:8000:8000 --mount "type=bind,source=$((Get-Location).Path)\web\static\clips,target=/app/web/static/clips,readonly" thai-sign-web
 ```
 
 ถ้ารันด้วย Python ให้สร้าง `.venv` ตาม README หลัก แล้วติดตั้งไลบรารี backend จาก `requirements.txt` ที่โฟลเดอร์หลัก
@@ -46,8 +46,14 @@ uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\requirements
 
 ## คลิปตัวอย่างท่า
 
-repo นี้ยังไม่มีคลิปท่า ช่อง "ดูท่า" จึงขึ้นว่ายังไม่มีคลิป ถ้ามีคลิปให้วางไฟล์ชื่อตามคำไว้ที่
-`web/static/clips/` เช่น `web/static/clips/สวัสดี.mp4` (รองรับ .mp4 .webm .mov) แล้วรีเฟรชหน้าเว็บ
+วางไฟล์คลิปชื่อตรงตามคำไว้ที่ `web/static/clips/` เช่น `web/static/clips/สวัสดี.mp4`
+(รองรับ .mp4 .webm .mov และต้องไม่มีช่องว่างเกินในชื่อไฟล์) แล้วรีเฟรชหน้าเว็บ
+คำสั่ง Docker ด้านบนเชื่อมโฟลเดอร์คลิปจากเครื่องโดยตรง จึงเพิ่มคลิปได้โดยไม่ต้อง build image ใหม่
+ถ้ารันคอนเทนเนอร์เดิมโดยไม่ได้เชื่อมโฟลเดอร์ ให้คัดลอกคลิปเข้าเว็บที่กำลังรันก่อน:
+
+```powershell
+docker cp .\web\static\clips\. thai-sign-web:/app/web/static/clips/
+```
 
 ที่วางไฟล์ทั้งหมด (รวมคลิปสอนใช้เว็บในหน้าแรก) และรูปแบบ API ที่หน้าเว็บเรียก อยู่ใน [ASSETS.md](ASSETS.md)
 
