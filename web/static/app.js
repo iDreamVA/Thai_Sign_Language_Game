@@ -294,7 +294,6 @@ function setViewfinder(data, cls) {
 /* ================= หน้าแรก ================= */
 function renderHome() {
   Camera.stop();
-  const start = DATA.categories.find((c) => quizState(c) !== 'pass') || DATA.categories[0];
   const greet = DATA.categories.flatMap((c) => c.words.map((w, i) => ({ c, w, i }))).find((x) => x.w.word === 'สวัสดี');
   view.innerHTML = `
   <section class="home wrap">
@@ -302,13 +301,12 @@ function renderHome() {
       <div class="hero-text">
         <h1><span>ฝึกภาษามือ</span><span class="ac">คือง่ายอะ</span></h1>
         <div class="cta">
-          <a class="btn p" href="#/learn/${start.id}/${firstUnlearned(start)}">เริ่มเรียน ${I.arrow}</a>
+          <a class="btn p" href="#/learn">เริ่มเรียน ${I.arrow}</a>
           <p>ดูคลิป ทำท่าตามหน้ากล้อง แล้วดูว่าทำได้ตรงกี่&nbsp;%</p>
         </div>
       </div>
       <div class="media" id="demo">
         ${greet && greet.w.clip ? `<video src="${encodeURI(greet.w.clip)}" playsinline muted loop preload="metadata"></video>` : ''}
-        <span class="tag">ตัวอย่าง</span>
         <button class="play" id="demo-play" aria-label="ดูตัวอย่างท่า สวัสดี">${I.play}</button>
         <span class="tag bottom">สวัสดี · <b class="ac" id="demo-pct" style="font-weight:500">0%</b></span>
       </div>
