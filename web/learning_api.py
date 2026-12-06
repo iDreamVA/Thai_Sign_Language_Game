@@ -18,6 +18,15 @@ from tsl_core.config import DEFAULT_MODEL_DIR, PROJECT_ROOT, WINDOW_SECONDS
 from tsl_core.jpeg import INVALID_JPEG, MAX_JPEG_BYTES, decode_bgr_jpeg
 
 
+class FrontendFiles(StaticFiles):
+    """Serve the frontend, asking browsers to revalidate so an update shows without a hard refresh."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers.setdefault('Cache-Control', 'no-cache')
+        return response
+
+
 class FramePayload(BaseModel):
     frame: str = Field(max_length=400_050)
 
@@ -68,7 +77,7 @@ class LearningAPI:
             ('/api/quiz/next', self.next_quiz_question),
         ):
             self.app.add_api_route(path, handler, methods=['POST'])
-        self.app.mount('/', StaticFiles(directory=STATIC_DIR, html=True), name='frontend')
+        self.app.mount('/', FrontendFiles(directory=STATIC_DIR, html=True), name='frontend')
 
     @asynccontextmanager
     async def _lifespan(self, application: FastAPI):
