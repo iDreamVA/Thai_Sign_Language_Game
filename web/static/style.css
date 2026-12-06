@@ -822,3 +822,26 @@ body.fit .learn{height:auto;min-height:100%}
 @media (orientation:landscape) and (max-height:420px){
   .home{min-height:calc(100vh - 47px);min-height:calc(100dvh - 47px)}
 }
+
+/* หน้าแบบทดสอบใช้โครงเดียวกับหน้าเรียน */
+.qz .word-row .seg{margin:0;flex:none;width:min(440px,40%)}
+@media (max-width:1023px),(max-width:1439px) and (orientation:portrait){.qz .word-row .seg{width:100%}}
+.qz .seg i{height:4px}
+.qz .qbox{display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.qz .quiz-q{margin:0;padding:0;order:0}
+.qz .qlabel{margin-bottom:10px}
+.qz .quiz-word{font-size:clamp(26px,3vw,44px);line-height:1.45;margin:0}
+.qz .qans{margin-top:14px}
+@media (max-width:639px){
+  .qz .big-word{font-size:26px}
+  .qz .qbox{padding:12px}
+  .qz .quiz-word{font-size:22px}
+  .qz .qlabel{display:none}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .qz .qbox{padding:8px}
+  .qz .word-row .seg{width:min(320px,45%)}
+  .qz .quiz-word{font-size:18px}
+  .qz .qlabel{display:none}
+  .qz .qans{margin-top:4px;font-size:13px;min-height:0}
+}

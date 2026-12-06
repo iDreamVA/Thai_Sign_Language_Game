@@ -508,25 +508,30 @@ function renderQuiz(catId) {
   let q = 0, best = 0, locked = false;
 
   view.innerHTML = `
-  <section class="quiz wrap">
-    <div class="quiz-side">
-      <div class="quiz-top">
-        <div class="crumbs"><a class="pill" href="#/quiz">${I.back}${esc(cat.title)}</a><span class="sub">แบบทดสอบ</span></div>
-        <div class="seg" id="seg">${words.map(() => '<i></i>').join('')}</div>
-        <div class="qnum" id="qnum"></div>
+  <section class="learn qz wrap">
+    <div class="crumbs"><a class="pill" href="#/quiz">${I.back}${esc(cat.title)}</a><span class="sub">แบบทดสอบ</span></div>
+    <div class="word-row">
+      <h1 class="big-word" id="qnum"></h1>
+      <div class="seg" id="seg" aria-label="ความคืบหน้า">${words.map(() => '<i></i>').join('')}</div>
+    </div>
+    <div class="two">
+      <div class="card panel clip qpanel">
+        <div class="panel-head"><h3>คำถาม</h3></div>
+        <div class="media qbox"><div class="quiz-q"><span class="qlabel">ทำท่าที่ตอบคำถามนี้</span><div class="quiz-word" id="qword"></div><div class="qans" id="qans"></div></div></div>
       </div>
-      <div class="quiz-q"><span class="qlabel">ทำท่าที่ตอบคำถามนี้</span><h1 class="quiz-word" id="qword"></h1><div class="qans" id="qans"></div></div>
-      <div class="quiz-status idle" id="qstatus">
-        <div class="st" id="st">ยังไม่เริ่ม</div>
-        <div class="hint" id="hint">เปิดกล้องแล้วทำท่าจากที่จำได้</div>
-        <div class="qscore"><span class="lbl">ได้ ${pct(PASS)}% ขึ้นไปถึงจะผ่าน</span><span class="pct" id="pct">0<small>%</small></span></div>
-        <div class="track idle" id="track"><i style="width:0"></i><b style="left:${pct(PASS)}%"></b></div>
-        <button class="skip" id="skip">ข้ามข้อนี้</button>
+      <div class="card panel try">
+        <div class="panel-head"><h3>ลองทำ</h3></div>
+        <div class="media" id="cam">${viewfinder()}<div class="cam-cap" id="cap"></div></div>
       </div>
     </div>
-    <div class="card panel try quiz-cam">
-      <div class="panel-head"><h3>ลองทำ</h3></div>
-      <div class="media" id="cam">${viewfinder()}<div class="cam-cap" id="cap"></div></div>
+    <div class="card result idle" id="qstatus">
+      <div class="meter">
+        <div class="st" id="st">ยังไม่เริ่ม</div>
+        <div class="track idle" id="track"><i style="width:0"></i><b style="left:${pct(PASS)}%"></b></div>
+        <div class="hint" id="hint">เปิดกล้องแล้วทำท่าจากที่จำได้</div>
+      </div>
+      <div class="score"><div class="pct" id="pct">0<small>%</small></div><div class="lbl">ผ่านที่ ${pct(PASS)}%</div></div>
+      <div class="acts"><button class="btn s" id="skip">ข้ามข้อนี้</button></div>
     </div>
   </section>`;
 
@@ -538,7 +543,7 @@ function renderQuiz(catId) {
     view.querySelectorAll('#seg i').forEach((el, i) => { el.className = i < q ? (results[i] ? 'done' : 'miss') : i === q ? 'cur' : ''; });
     $('#st').className = 'st'; $('#st').textContent = Camera.stream ? 'กำลังดูท่า…' : 'ยังไม่เริ่ม';
     $('#hint').textContent = 'ทำท่าแล้วค้างไว้ราว 2 วินาที';
-    $('#qstatus').className = 'quiz-status idle';
+    $('#qstatus').className = 'card result idle';
     Fx.number($('#pct'), 0);
     $('#track').className = 'track idle'; $('#track i').style.width = '0';
     Camera.setTarget(words[q]);
@@ -596,7 +601,7 @@ function renderQuiz(catId) {
     $('#cap').textContent = r.cap;
     $('#st').className = `st ${r.cls}`; $('#st').textContent = r.label;
     $('#hint').textContent = r.hint;
-    $('#qstatus').className = `quiz-status ${cls}`;
+    $('#qstatus').className = `card result ${cls}`;
     Fx.number($('#pct'), pct(s));
     $('#track').className = `track ${cls}`; $('#track i').style.width = `${s * 100}%`;
     if (best >= PASS) answer(true);
@@ -618,7 +623,7 @@ function route() {
   else renderHome();
   Fx.reveal(view, REVEAL);
 }
-const REVEAL = '.hero-text h1 span, .hero .cta, .hero .media, .list-head, .tabs, .grid2 > *, .crumbs, .word-row, .two > *, .result, .quiz-top, .quiz-q, .quiz-status, .quiz > .quiz-cam';
+const REVEAL = '.hero-text h1 span, .hero .cta, .hero .media, .list-head, .tabs, .grid2 > *, .crumbs, .word-row, .two > *, .result';
 window.addEventListener('hashchange', route);
 
 fetch('/api/words').then((r) => r.json()).then((d) => { DATA = d; PASS = d.passScore || PASS; route(); }).catch(() => {
