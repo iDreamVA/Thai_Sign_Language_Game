@@ -12,8 +12,9 @@ import { renderQuiz } from './pages/quiz.js';
 function route() {
   if (!DATA) return;
   closeModal();
-  Camera.detach();
   const [page, a, b] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if ((page === 'learn' || page === 'quiz') && catById(a)) Camera.detach();
+  else Camera.stop();
   document.querySelectorAll('[data-nav]').forEach((el) => el.classList.toggle('on', el.dataset.nav === (page || 'home')));
   const home = !page;
   document.body.classList.toggle('fit', !home);
@@ -28,7 +29,7 @@ window.addEventListener('hashchange', route);
 
 getWords().then((d) => { setData(d); route(); }).catch(() => {
   view.innerHTML = `<section class="list wrap"><div class="list-head"><h1>ยังต่อเซิร์ฟเวอร์ไม่ได้</h1></div>
-    <p class="muted">เปิดเว็บนี้ผ่าน server.py แล้วเข้า http://127.0.0.1:8000 (ดูวิธีใน web/README.md)</p></section>`;
+    <p class="muted">เปิด backend แล้วเข้า http://127.0.0.1:8000 (ดูวิธีใน web/README.md)</p></section>`;
 });
 
 // ให้โหมดทดสอบ (mock.js) เรียกใช้ได้ เพราะไฟล์นี้เป็น module ตัวแปรจึงไม่เป็น global

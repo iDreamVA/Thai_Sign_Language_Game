@@ -3,7 +3,10 @@ from pathlib import Path
 
 import torch
 
-from tsl_preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
+if __package__:
+    from .tsl_preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
+else:
+    from tsl_preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
 
 
 class SignPredictor:

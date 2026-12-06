@@ -1,11 +1,14 @@
-/* API ของเซิร์ฟเวอร์ (web/server.py) ทั้งหมดอยู่ที่นี่ รูปแบบดูใน web/ASSETS.md */
+/* API ของ backend (app.py) รูปแบบดูใน web/ASSETS.md */
 
 // รายการหมวดและคำ: { categories:[{id,title,words:[{word,clip}]}], passScore, windowSeconds }
-export const getWords = () => fetch('/api/words').then((r) => r.json());
+async function readJson(response) {
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || response.statusText);
+  return data;
+}
+
+export const getWords = () => fetch('/api/words').then(readJson);
 
 // ส่งภาพ JPEG หนึ่งเฟรมไปทำนาย query = sid, t, e, target
-export const sendFrame = (query, jpeg) =>
-  fetch(`/api/frame?${query}`, { method: 'POST', body: jpeg, headers: { 'Content-Type': 'image/jpeg' } }).then((r) => r.json());
-
-// ล้างท่าที่เซิร์ฟเวอร์เก็บไว้ของ sid นี้ (ไม่ต้องรอผล)
-export const resetSession = (sid) => fetch(`/api/reset?sid=${sid}`, { method: 'POST' }).catch(() => {});
+export const sendFrame = (query, jpeg, signal) =>
+  fetch(`/api/frame?${query}`, { method: 'POST', body: jpeg, signal, headers: { 'Content-Type': 'image/jpeg' } }).then(readJson);

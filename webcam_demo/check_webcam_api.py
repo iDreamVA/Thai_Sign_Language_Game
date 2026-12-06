@@ -1,4 +1,4 @@
-"""Smoke-test the running Docker Webcam API with generated JPEG frames."""
+"""Smoke-test the separate webcam demo server with generated JPEG frames."""
 
 import base64
 import json

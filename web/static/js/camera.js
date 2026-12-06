@@ -1,14 +1,13 @@
 /* กล้อง การส่งภาพไปทำนาย การวาดจุดมือ และการแปลผล */
-import { sendFrame, resetSession } from './api.js';
+import { sendFrame } from './api.js';
 import { PASS } from './state.js';
 import { $, esc, I, toast, sleep } from './ui.js';
 
 /* ================= วาดจุดมือ ================= */
 export const HAND_EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 export function drawHands(canvas, hands, color, videoAspect) {
-  const rect = canvas.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
@@ -24,30 +23,60 @@ export function drawHands(canvas, hands, color, videoAspect) {
     ctx.lineWidth = lw; ctx.beginPath();
     for (const [a, b] of HAND_EDGES) { ctx.moveTo(p[a][0], p[a][1]); ctx.lineTo(p[b][0], p[b][1]); }
     ctx.stroke();
-    ctx.lineWidth = Math.max(1.5, w / 420);
-    for (const [x, y] of p) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); }
+    ctx.lineWidth = Math.max(1.5, w / 420); ctx.beginPath();
+    for (const [x, y] of p) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
   }
+}
+
+function nextVideoFrame(video, signal) {
+  return new Promise((resolve) => {
+    const finish = () => { signal.removeEventListener('abort', cancel); resolve(); };
+    const id = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(finish) : requestAnimationFrame(finish);
+    const cancel = () => {
+      if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(id);
+      else cancelAnimationFrame(id);
+      finish();
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+  });
 }
 
 /* ================= กล้องและการทำนาย ================= */
 export const Camera = {
   sid: (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)),
-  stream: null, video: null, overlay: null, target: null, onResult: null,
-  running: false, token: 0, epoch: 0, grab: document.createElement('canvas'), color: '#F2B84B',
+  stream: null, opening: null, video: null, overlay: null, target: null, onResult: null,
+  controller: null, epoch: 0, grab: document.createElement('canvas'), color: '#F2B84B',
 
   async start() {
     if (this.stream) return true;
+    if (this.opening) return this.opening;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
-      localStorage.setItem('tsl-camera-ok', '1');
-      return true;
+      const request = navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+        audio: false,
+      });
+      const opening = request.then((stream) => {
+        if (this.opening !== opening) {
+          stream.getTracks().forEach((track) => track.stop());
+          return false;
+        }
+        this.stream = stream;
+        localStorage.setItem('tsl-camera-ok', '1');
+        return true;
+      }).catch((err) => { console.warn(err); return false; });
+      this.opening = opening;
+      const ok = await opening;
+      if (this.opening === opening) this.opening = null;
+      return ok;
     } catch (err) {
       console.warn(err);
       return false;
     }
   },
   stop() {
-    this.running = false; this.token++;
+    this.detach();
+    this.opening = null;
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
   },
   // ใส่ภาพกล้องลงในกล่อง .media แล้วเริ่มส่งภาพไปทำนาย
@@ -77,36 +106,65 @@ export const Camera = {
     this.loop();
   },
   mirrored() { return localStorage.getItem('tsl-mirror') !== '0'; }, // ค่าเริ่มต้น: กลับภาพเหมือนส่องกระจก
-  detach() { this.running = false; this.token++; this.onResult = null; this.video = null; },
+  detach() { this.controller?.abort(); this.onResult = null; this.video = null; this.overlay = null; },
   // เปลี่ยนคำ: นับรอบใหม่ (epoch) ผลของภาพที่ส่งไปก่อนเปลี่ยนคำจะถูกทิ้ง
-  setTarget(word) { this.target = word; this.epoch++; this.reset(); },
-  reset() { resetSession(this.sid); },
+  setTarget(word) {
+    this.target = word;
+    this.epoch++;
+    if (this.overlay) drawHands(this.overlay, [], this.color);
+  },
 
   async loop() {
-    const token = ++this.token;
-    this.running = true;
-    const v = this.video;
-    await new Promise((ok) => (v.readyState >= 2 ? ok() : v.addEventListener('loadeddata', ok, { once: true })));
-    let failures = 0;
-    while (this.running && token === this.token) {
+    this.controller?.abort();
+    const { signal } = this.controller = new AbortController();
+    const v = this.video, canvas = this.overlay, grab = this.grab;
+    const capture = grab.getContext('2d');
+    const marks = new Map();
+    let failures = 0, lastFrame = -1, lastUi, paintId = 0;
+    const paint = (now) => {
+      for (const [side, mark] of marks) {
+        if (now - mark.seen > 140 || mark.epoch !== this.epoch) { marks.delete(side); continue; }
+        // Follow large movements quickly while smoothing small landmark jitter.
+        const shift = Math.hypot(mark.points[0][0] - mark.aim[0][0], mark.points[0][1] - mark.aim[0][1]);
+        const alpha = shift > 0.045 ? 0.85 : 0.52;
+        mark.points = mark.points.map(([x, y], i) => [
+          x + (mark.aim[i][0] - x) * alpha, y + (mark.aim[i][1] - y) * alpha,
+        ]);
+      }
+      drawHands(canvas, [...marks.values()].map((mark) => mark.points), this.color, v.videoWidth / v.videoHeight);
+      paintId = marks.size ? requestAnimationFrame(paint) : 0;
+    };
+    signal.addEventListener('abort', () => cancelAnimationFrame(paintId), { once: true });
+    while (!signal.aborted) {
       const w = v.videoWidth, h = v.videoHeight;
-      if (!w) { await sleep(100); continue; }
-      const scale = Math.min(1, 640 / w);
-      this.grab.width = Math.round(w * scale); this.grab.height = Math.round(h * scale);
-      this.grab.getContext('2d').drawImage(v, 0, 0, this.grab.width, this.grab.height);
-      const t = performance.now(), epoch = this.epoch;
-      const blob = await new Promise((ok) => this.grab.toBlob(ok, 'image/jpeg', 0.75));
+      if (!w || v.readyState < 2 || v.currentTime === lastFrame) { await nextVideoFrame(v, signal); continue; }
+      lastFrame = v.currentTime;
+      const scale = Math.min(1, 512 / Math.max(w, h));
+      const width = Math.round(w * scale), height = Math.round(h * scale);
+      if (grab.width !== width || grab.height !== height) { grab.width = width; grab.height = height; }
+      capture.drawImage(v, 0, 0, width, height);
+      const t = performance.now(), epoch = this.epoch, target = this.target;
+      const blob = await new Promise((ok) => grab.toBlob(ok, 'image/jpeg', 0.75));
+      if (!blob || signal.aborted || epoch !== this.epoch) continue;
       try {
-        const q = `sid=${this.sid}&t=${t.toFixed(1)}&e=${epoch}` + (this.target ? `&target=${encodeURIComponent(this.target)}` : '');
-        const data = await sendFrame(q, blob);
-        if (token !== this.token) break;
+        const q = new URLSearchParams({ sid: this.sid, t, e: epoch, target });
+        const data = await sendFrame(q, blob, signal);
+        if (signal.aborted) break;
         failures = 0;
-        if (data.error) throw new Error(data.error);
-        if (epoch === this.epoch && (!data.result || data.result.target === this.target)) this.onResult && this.onResult(data);
-        if (this.overlay) drawHands(this.overlay, data.hands, this.color, v.videoWidth / v.videoHeight);
+        if (epoch !== this.epoch || (data.result && data.result.target !== target)) continue;
+        const ui = `${epoch}:${data.state}:${data.hands.length > 0}:${data.result?.score}`;
+        if (ui !== lastUi) { this.onResult?.(data); lastUi = ui; }
+        const seen = performance.now();
+        data.hands.forEach((aim, i) => {
+          const side = data.handSides?.[i] ?? i;
+          const previous = marks.get(side);
+          const points = previous?.epoch === epoch ? previous.points : aim;
+          marks.set(side, { points, aim, seen, epoch });
+        });
+        if (!paintId && marks.size) paintId = requestAnimationFrame(paint);
       } catch (err) {
-        if (token !== this.token) break;
-        if (++failures === 3) toast('ต่อเซิร์ฟเวอร์ไม่ได้ ให้เปิดเว็บผ่าน server.py (ดู web/README.md)');
+        if (signal.aborted) break;
+        if (++failures === 3) toast('รับผลจากเซิร์ฟเวอร์ไม่ได้ ลองเปิดหน้าเว็บใหม่');
         await sleep(800);
       }
     }
@@ -138,7 +196,7 @@ export function requireCamera(box, onResult) {
     }, 5000);
   };
   // เปิดกล้องอยู่แล้ว หรือเคยอนุญาตแล้ว ก็เปิดต่อเลย ไม่ต้องถามซ้ำ
-  if (Camera.stream || localStorage.getItem('tsl-camera-ok')) { begin(); return; }
+  if (Camera.stream || Camera.opening || localStorage.getItem('tsl-camera-ok')) { begin(); return; }
   // ยังไม่เคยอนุญาต: แสดงปุ่มในกรอบกล้อง กดแล้วเปิดกล้องทันที (เบราว์เซอร์จะถามสิทธิ์เอง)
   showCameraMsg(box, 'กล้องยังไม่เปิด', 'กดปุ่มด้านล่าง แล้วกด "อนุญาต" ตอนเบราว์เซอร์ถาม', begin);
 }
@@ -152,17 +210,15 @@ export function showCameraMsg(box, title, text, onClick, label = 'เปิด�
 }
 
 // แปลผลจากเซิร์ฟเวอร์เป็นสถานะที่คนอ่านเข้าใจ
-export function readResult(data, target, quiz) {
+export function readResult(data, quiz) {
   if (!data) return { cls: 'idle', label: 'ยังไม่เริ่ม', hint: 'เปิดกล้องแล้วทำท่าตามคลิป', cap: '', score: null };
   if (data.state === 'nohand') return { cls: 'idle', label: 'ยังไม่เห็นมือ', hint: 'ยกมือให้อยู่ในกรอบ ให้เห็นทั้งมือและไหล่', cap: 'ยกมือให้อยู่ในกรอบ', score: null };
-  if (data.state === 'collecting' || !data.result) return { cls: 'idle', label: 'กำลังดูท่า…', hint: 'ทำท่าแล้วค้างไว้ราว 2 วินาที', cap: 'เจอมือแล้ว · ทำท่าค้างไว้', score: null };
-  const s = data.result.score || 0;
-  const cap = data.hands.length ? 'เจอมือแล้ว · ทำท่าค้างไว้' : 'ยกมือให้อยู่ในกรอบ';
+  if (data.state === 'collecting' || !data.result) return { cls: 'idle', label: 'กำลังดูท่า…', hint: 'ทำท่าให้ครบในราว 2 วินาที', cap: 'เจอมือแล้ว · ทำท่าต่อได้เลย', score: null };
+  const s = data.result.score;
+  const cap = data.hands.length ? 'เจอมือแล้ว' : 'ยกมือให้อยู่ในกรอบ';
   if (s >= PASS) return { cls: 'ok', label: 'ผ่านแล้ว', hint: 'ทำได้ดี ไปคำต่อไปได้เลย', cap, score: s };
-  if (s >= PASS * 0.6) return { cls: 'near', label: 'ใกล้แล้ว', hint: 'ยกมือให้อยู่กลางจอ ทำช้า ๆ แล้วค้างไว้ 2–3 วินาที', cap, score: s };
-  const top = data.result.top;
-  let hint = quiz ? 'ยังไม่ตรง ลองนึกท่าอีกครั้งแล้วทำช้า ๆ' : 'ยังไม่ตรง ลองดูท่าอีกรอบแล้วทำตาม';
-  if (!quiz && top && top !== target && data.result.topScore >= 0.4) hint = `ตอนนี้ดูคล้ายคำว่า "${top}" ลองดูท่าอีกรอบ`;
+  if (s >= PASS * 0.6) return { cls: 'near', label: 'ใกล้แล้ว', hint: 'ให้เห็นมือและไหล่ แล้วลองทำท่าอีกครั้ง', cap, score: s };
+  const hint = quiz ? 'ยังไม่ตรง ลองนึกท่าอีกครั้งแล้วทำช้า ๆ' : 'ยังไม่ตรง ลองดูท่าอีกรอบแล้วทำตาม';
   return { cls: 'near', label: 'ยังไม่ใช่', hint, cap, score: s };
 }
 export function setViewfinder(data, cls) {

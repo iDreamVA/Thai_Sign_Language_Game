@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from app import APP_DIR
-from camera import CAMERA_TARGET_FPS, FACE_INDICES, MJPG, POSE_INDICES, CapturedFrame, WebcamCapture
+from camera import CAMERA_TARGET_FPS, FACE_INDICES, MJPG, POSE_INDICES, CapturedFrame, LandmarkTracker, WebcamCapture
 from recognition import LiveRecognitionSession, WordTestSession
 from sign_catalog import SignCatalog
 from tsl_inference import SignPredictor
@@ -69,6 +69,13 @@ def check_camera():
 def check_camera_fps():
     image = np.zeros((480, 640, 3), dtype=np.uint8)
     original_format = cv2.VideoWriter_fourcc(*'YUY2')
+    right_hand = landmark_list(21)
+    for point in right_hand.landmark:
+        point.x += 0.3
+    landmarks = SimpleNamespace(left_hand_landmarks=landmark_list(21), right_hand_landmarks=right_hand,
+                                pose_landmarks=None, face_landmarks=None)
+    holistic = Mock()
+    holistic.process.return_value = landmarks
     for mjpg_fps in (30, 10):
         selected_format = original_format
         now = 0.0
@@ -100,7 +107,7 @@ def check_camera_fps():
         output = StringIO()
         with patch('camera.cv2.VideoCapture', side_effect=open_device) as open_camera, \
                 patch('camera.time.perf_counter', side_effect=camera_time), \
-                patch('camera.create_holistic'), redirect_stderr(output):
+                patch('camera.create_holistic', return_value=holistic), redirect_stderr(output):
             with WebcamCapture(0) as capture:
                 device.set.assert_any_call(cv2.CAP_PROP_FOURCC, MJPG)
                 assert open_camera.call_count == (1 if mjpg_fps == 30 else 2)
@@ -118,11 +125,51 @@ def check_camera_fps():
     working_mode = Mock()
     working_mode.read.return_value = (True, image)
     with patch('camera.cv2.VideoCapture', side_effect=[unavailable_mode, working_mode]), \
-            patch('camera.create_holistic'):
+            patch('camera.create_holistic', return_value=holistic):
         with WebcamCapture(0) as capture:
             assert capture.read().image is image
     unavailable_mode.release.assert_called_once()
     assert all(call.args[0] != cv2.CAP_PROP_FPS for call in working_mode.set.call_args_list)
+
+
+def check_crossing_hands():
+    def hand(x, direction):
+        return SimpleNamespace(landmark=[
+            SimpleNamespace(x=x + direction * (i % 4) * 0.01, y=0.6 - i * 0.004, z=0)
+            for i in range(21)
+        ])
+
+    def capture(left, right):
+        return SimpleNamespace(left_hand_landmarks=left, right_hand_landmarks=right,
+                               pose_landmarks=None, face_landmarks=None)
+
+    left, right = hand(0.51, -1), hand(0.49, 1)
+    seen_right = hand(0.44, 1)
+    frames = [capture(hand(0.4, -1), hand(0.6, 1)), capture(hand(0.46, -1), hand(0.54, 1)),
+              capture(right, left), capture(None, seen_right), capture(None, seen_right),
+              capture(None, seen_right)]
+    duplicate = SimpleNamespace(multi_hand_landmarks=[hand(0.443, 1)],
+                                multi_handedness=[SimpleNamespace(classification=[SimpleNamespace(label='Right')])])
+    image = np.full((16, 16, 3), 140, dtype=np.uint8)
+    with patch('camera.create_holistic') as holistic, patch('camera.mp.solutions.hands.Hands') as detector:
+        holistic.return_value.process.side_effect = frames
+        detector.return_value.process.return_value = duplicate
+        tracker = LandmarkTracker()
+        try:
+            tracker.process(image, 0)
+            tracker.process(image, 0.05)
+            crossed, _ = tracker.process(image, 0.10)
+            assert crossed.landmarks.left_hand_landmarks is left
+            assert crossed.landmarks.right_hand_landmarks is right
+            missing, recovered = tracker.process(image, 0.15)
+            assert not recovered and np.isnan(missing.coordinates[:21]).all()
+            assert missing.landmarks.right_hand_landmarks is seen_right
+            tracker.process(image, 0.20)
+            detector.return_value.process.assert_called_once()
+            tracker.process(image, 0.34)
+            assert detector.return_value.process.call_count == 2
+        finally:
+            tracker.close()
 
 
 def check_live_session(coordinates, target):
@@ -264,12 +311,14 @@ def main():
         assert invalid.capture(5.3, coordinates)[0] == 'invalid'
     check_camera()
     check_camera_fps()
+    check_crossing_hands()
     check_live_session(coordinates, target)
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
     print('PASS: themed model vocabulary, both variants of ฉัน, and the 10-sign limit')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
     print('PASS: score-only trials print only the target score from 0.0% to 100.0%')
     print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')
+    print('PASS: stable hand sides when crossing, no duplicate masks, and throttled failed recovery')
 
 
 if __name__ == '__main__':

@@ -22,7 +22,6 @@
     wrong: 'ทำท่าผิด',
   };
   const setMode = (m) => { M.mode = m; M.since = performance.now(); paint(); };
-  const allWords = WORDS.categories.flatMap((c) => c.words.map((w) => w.word));
 
   // มือจำลอง 21 จุด (สัดส่วนของภาพ)
   const HAND = [[0,.42],[-.05,.36],[-.09,.3],[-.12,.25],[-.15,.2],[-.04,.24],[-.05,.16],[-.055,.11],[-.06,.06],[0,.23],[0,.14],[0,.08],[0,.03],[.04,.24],[.045,.16],[.05,.11],[.055,.07],[.075,.27],[.085,.21],[.09,.17],[.095,.13]];
@@ -36,15 +35,11 @@
     const t = (performance.now() - M.since) / 1000;
     const hands = fakeHands();
     if (t < 0.8) return { hands, state: 'collecting', progress: +(t / 0.8).toFixed(3), result: null };
-    let score, top = target, topScore;
+    let score;
     if (M.mode === 'pass') score = Math.min(0.92, 0.25 + (t - 0.8) * 0.55);
     else if (M.mode === 'near') score = 0.33 + Math.sin(t * 2) * 0.04;
-    else {
-      score = 0.06;
-      top = allWords.find((w) => w !== target && w.length === (target || '').length) || allWords.find((w) => w !== target);
-    }
-    topScore = top === target ? score : 0.62;
-    return { hands, state: 'predicted', progress: 1, result: { top, topScore: +topScore.toFixed(4), target, score: +score.toFixed(4), none: 0.02 } };
+    else score = 0.06;
+    return { hands, state: 'predicted', progress: 1, result: { target, score: +score.toFixed(4) } };
   }
 
   /* ---------- แทน API ของเซิร์ฟเวอร์ ---------- */
@@ -53,8 +48,9 @@
   window.fetch = async (url, opts) => {
     const u = new URL(String(url), location.href);
     if (u.pathname.endsWith('/api/words')) return json(WORDS);
-    if (u.pathname.endsWith('/api/reset')) { M.since = performance.now(); return json({ ok: true }); }
     if (u.pathname.endsWith('/api/frame')) {
+      const epoch = u.searchParams.get('e');
+      if (epoch !== M.epoch) { M.epoch = epoch; M.since = performance.now(); }
       await new Promise((r) => setTimeout(r, 60)); // ให้เหมือนเวลารอเซิร์ฟเวอร์
       return json(fakeFrame(u.searchParams.get('target')));
     }
@@ -65,7 +61,10 @@
   function fakeStream() {
     const c = document.createElement('canvas'); c.width = 640; c.height = 480;
     const g = c.getContext('2d');
+    const stream = c.captureStream(15);
+    const [track] = stream.getVideoTracks();
     (function draw() {
+      if (track.readyState === 'ended') return;
       const t = performance.now() / 1000;
       g.fillStyle = '#26251f'; g.fillRect(0, 0, 640, 480);
       g.fillStyle = '#3a3830';
@@ -73,7 +72,7 @@
       g.beginPath(); g.ellipse(320, 480, 170, 190, 0, Math.PI, 0); g.fill();
       requestAnimationFrame(draw);
     })();
-    return c.captureStream(15);
+    return stream;
   }
   if (!navigator.mediaDevices) navigator.mediaDevices = {};
   navigator.mediaDevices.getUserMedia = async () => fakeStream();

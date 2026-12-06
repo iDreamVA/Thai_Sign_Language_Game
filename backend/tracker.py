@@ -12,7 +12,8 @@ class ProgressTracker:
     def _load_data(self) -> Dict[str, Dict[str, List[int]]]:
         if os.path.exists(self.storage_path):
             with open(self.storage_path, "r", encoding="utf-8") as f:
-                return json.load(f)
+                saved = f.read()
+                return json.loads(saved) if saved.strip() else {}
         return {}
 
     def _save_to_file(self) -> None:

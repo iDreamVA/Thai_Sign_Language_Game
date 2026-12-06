@@ -5,7 +5,7 @@ opencv-contrib-python==4.11.0.86
 pillow==11.3.0
 torch==2.7.1
 
-# --- Web Backend API (เลือกใช้ FastAPI หรือ Flask) ---
-fastapi
-uvicorn
-pydantic
+# --- Web Backend API ---
+fastapi==0.123.10
+uvicorn==0.38.0
+pydantic>=2,<3

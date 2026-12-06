@@ -11,7 +11,7 @@ export function renderQuiz(catId) {
   const words = shuffle(cat.words.map((w) => w.word));
   const n = words.length;
   const results = [];
-  let q = 0, best = 0, locked = false;
+  let q = 0, locked = false;
 
   view.innerHTML = `
   <section class="learn qz wrap">
@@ -41,16 +41,19 @@ export function renderQuiz(catId) {
     </div>
   </section>`;
 
+  const question = $('#qword');
   const show = () => {
-    best = 0; locked = false;
+    locked = false;
     $('#qnum').textContent = `ข้อ ${q + 1} จาก ${n}`;
-    $('#qword').textContent = words[q];
+    question.textContent = words[q];
     $('#qans').textContent = ''; $('#qans').className = 'qans';
     view.querySelectorAll('#seg i').forEach((el, i) => { el.className = i < q ? (results[i] ? 'done' : 'miss') : i === q ? 'cur' : ''; });
     $('#st').className = 'st'; $('#st').textContent = Camera.stream ? 'กำลังดูท่า…' : 'ยังไม่เริ่ม';
-    $('#hint').textContent = 'ทำท่าแล้วค้างไว้ราว 2 วินาที';
+    $('#hint').textContent = 'ทำท่าให้ครบในราว 2 วินาที';
+    $('#cap').textContent = '';
+    setViewfinder(null);
     $('#qstatus').className = 'card result idle';
-    Fx.number($('#pct'), 0);
+    Fx.number($('#pct'), 0, { ms: 0 });
     $('#track').className = 'track idle'; $('#track i').style.width = '0';
     Camera.setTarget(words[q]);
   };
@@ -63,10 +66,10 @@ export function renderQuiz(catId) {
       $('#st').className = 'st ok'; $('#st').textContent = 'ถูกต้อง';
       $('#hint').textContent = q < n - 1 ? 'ไปข้อต่อไป…' : 'ครบทุกข้อแล้ว';
     }
-    setTimeout(() => { if (!view.contains($('#qword'))) return; q++; q < n ? show() : finish(); }, ok ? 1400 : 1100);
+    setTimeout(() => { if (!view.contains(question)) return; q++; q < n ? show() : finish(); }, ok ? 1400 : 1100);
   };
   const finish = () => {
-    Camera.detach();
+    Camera.stop();
     const correct = results.filter(Boolean).length;
     const score = correct / n;
     const passed = score >= PASS;
@@ -98,18 +101,16 @@ export function renderQuiz(catId) {
 
   requireCamera($('#cam'), (data) => {
     if (locked) return;
-    const r = readResult(data, words[q], true);
-    if (r.score != null) best = Math.max(best, r.score);
-    const s = best;
-    const cls = s >= PASS ? 'ok' : s > 0 ? 'near' : 'idle';
+    const r = readResult(data, true);
+    const s = r.score ?? 0;
     Camera.color = r.cls === 'near' ? '#E8875B' : '#F2B84B';
     setViewfinder(data, r.cls);
     $('#cap').textContent = r.cap;
     $('#st').className = `st ${r.cls}`; $('#st').textContent = r.label;
     $('#hint').textContent = r.hint;
-    $('#qstatus').className = `card result ${cls}`;
+    $('#qstatus').className = `card result ${r.cls}`;
     Fx.number($('#pct'), pct(s));
-    $('#track').className = `track ${cls}`; $('#track i').style.width = `${s * 100}%`;
-    if (best >= PASS) answer(true);
+    $('#track').className = `track ${r.cls}`; $('#track i').style.width = `${s * 100}%`;
+    if (s >= PASS) answer(true);
   });
 }

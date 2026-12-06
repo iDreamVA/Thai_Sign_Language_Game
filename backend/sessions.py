@@ -1,3 +1,4 @@
+from time import monotonic
 from typing import Dict, Optional
 import numpy as np
 from .ai_model import SignLanguageModel
@@ -24,10 +25,10 @@ class LearningSession:
             return {"error": "No active word in learning session"}
 
         target_word = self.current_category.get_word_by_index(self.current_index)
-        prediction = self.ai_model.predict(frame)
-
-        is_correct = (prediction["predicted_label"] == target_word.word_name)
-        is_pass = is_correct and target_word.check_pass(prediction["confidence"])
+        recognition = self.ai_model.evaluate(frame, monotonic(), target_word.word_name, self, self.current_index)
+        result = recognition['result']
+        confidence = result['score'] * 100 if result else 0.0
+        is_pass = target_word.check_pass(confidence)
 
         if is_pass:
             self.progress_tracker.save_learned_word(self.user_ip, target_word.word_id)
@@ -35,7 +36,8 @@ class LearningSession:
         return {
             "wordId": target_word.word_id,
             "targetWord": target_word.word_name,
-            "confidence": prediction["confidence"],
+            "confidence": confidence,
+            "state": recognition['state'],
             "isPass": is_pass
         }
 
@@ -70,12 +72,14 @@ class QuizSession:
             return {"error": "No active question in quiz session"}
 
         target_word = self.current_category.get_word_by_index(self.current_index)
-        prediction = self.ai_model.predict(frame)
+        recognition = self.ai_model.evaluate(frame, monotonic(), target_word.word_name, self, self.current_index)
+        result = recognition['result']
+        confidence = result['score'] * 100 if result else 0.0
 
-        if prediction["predicted_label"] != target_word.word_name:
-            status = "WRONG_SIGN"
-            message = "ทำผิดท่า กรุณาลองใหม่อีกครั้ง"
-        elif not target_word.check_pass(prediction["confidence"]):
+        if result is None:
+            status = recognition['state'].upper()
+            message = 'ยกมือให้อยู่ในกรอบ' if status == 'NOHAND' else 'กำลังดูท่า'
+        elif not target_word.check_pass(confidence):
             status = "LOW_CONFIDENCE"
             message = "กรุณาปรับท่าให้ดีขึ้น"
         else:
@@ -88,7 +92,7 @@ class QuizSession:
             "problem": target_word.word_name,
             "status": status,
             "message": message,
-            "confidence": prediction["confidence"]
+            "confidence": confidence
         }
 
     def next_question(self) -> Optional[SignWord]:

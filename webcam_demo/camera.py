@@ -4,6 +4,7 @@ import math
 import sys
 import time
 from dataclasses import dataclass
+from itertools import permutations
 
 import cv2
 import mediapipe as mp
@@ -18,6 +19,9 @@ CAMERA_TARGET_FPS = 30
 LOW_LIGHT_TARGET = 90
 LOW_LIGHT_MIN_GAMMA = 0.60
 HAND_DETECTION_CONFIDENCE = 0.40
+HAND_FIELDS = ('left_hand_landmarks', 'right_hand_landmarks')
+HAND_TRACK_MAX_AGE = 0.25
+HAND_RETRY_SECONDS = 0.16
 MJPG = cv2.VideoWriter_fourcc(*'MJPG')
 
 
@@ -28,30 +32,14 @@ def create_holistic():
     )
 
 
-def fill_missing_hands(landmarks, detected):
-    """Fill missing Holistic hand slots using detections from the unmirrored frame."""
-    fields = {'Right': 'left_hand_landmarks', 'Left': 'right_hand_landmarks'}
-    candidates = zip(detected.multi_hand_landmarks or (), detected.multi_handedness or ())
-    recovered = False
-    for hand, classification in sorted(candidates, key=lambda item: item[1].classification[0].score,
-                                       reverse=True):
-        label = classification.classification[0].label
-        field = fields[label]
-        if getattr(landmarks, field) is not None:
-            continue
+def hand_xy(hand):
+    return np.array([(point.x, point.y) for point in hand.landmark], dtype=np.float32)
 
-        # A mislabeled detection can be the same hand that Holistic already found.
-        other_field = fields['Left' if label == 'Right' else 'Right']
-        other = getattr(landmarks, other_field)
-        if other is not None and all(
-            math.hypot(hand.landmark[i].x - other.landmark[i].x,
-                       hand.landmark[i].y - other.landmark[i].y) < 0.04
-            for i in (0, 9)
-        ):
-            continue
-        setattr(landmarks, field, hand)
-        recovered = True
-    return recovered
+
+def duplicate_hand(first, second):
+    palm = max(np.linalg.norm(points[9] - points[0]) for points in (first, second))
+    # Close wrists are common in two-handed signs. Compare the whole skeleton.
+    return np.linalg.norm(first - second, axis=1).mean() < max(0.006, 0.22 * palm)
 
 
 def extract_coordinates(result):
@@ -106,20 +94,142 @@ class CapturedFrame:
         return Image.fromarray(cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB))
 
 
+class LandmarkTracker:
+    def __init__(self):
+        self._holistic = create_holistic()
+        self._hands = None
+        self._light_level = None
+        self._last_hand_search_at = None
+        self._search_after = float('-inf')
+        self._tracks = [None, None]
+
+    def _assign_hands(self, candidates, slots, pose, now):
+        open_sides = [side for side, hand in enumerate(slots) if hand is None]
+        if not candidates or not open_sides:
+            return
+        wrists = [None, None]
+        if pose is not None:
+            for side, point in enumerate(pose.landmark[15:17]):
+                if point.visibility >= 0.6:
+                    wrists[side] = np.array((point.x, point.y))
+        close_wrists = all(wrist is not None for wrist in wrists) and np.linalg.norm(wrists[0] - wrists[1]) < 0.06
+        expected = [None, None]
+        shapes = [None, None]
+        for side, track in enumerate(self._tracks):
+            if track is not None and 0 < now - track[0] <= HAND_TRACK_MAX_AGE:
+                stamp, points, velocity = track
+                expected[side] = points[0] + np.clip(velocity * (now - stamp), -0.06, 0.06)
+                shapes[side] = points - points[0]
+        crossing = close_wrists or (
+            all(point is not None for point in expected) and np.linalg.norm(expected[0] - expected[1]) < 0.08
+        )
+        existing = [hand_xy(hand) for hand in slots if hand is not None]
+        scores = []
+        for hand, hint in candidates:
+            points = hand_xy(hand)
+            if (points.shape != (21, 2) or not np.isfinite(points).all()
+                    or any(duplicate_hand(points, other) for other in existing)):
+                continue
+            costs = []
+            for side in range(2):
+                cost = (0.006 if crossing else 0.018) * (side != hint)
+                for reference, weight in ((wrists, 0.25 if close_wrists else 1.0), (expected, 0.8)):
+                    if any(point is not None for point in reference):
+                        anchor = reference[side]
+                        cost += weight * (np.linalg.norm(points[0] - anchor) if anchor is not None else 0.06)
+                if crossing and all(shape is not None for shape in shapes):
+                    cost += 0.55 * np.linalg.norm(points - points[0] - shapes[side], axis=1).mean()
+                costs.append(cost)
+            if len(open_sides) == 1:
+                side = open_sides[0]
+                if costs[side] + 0.008 >= costs[1 - side]:
+                    continue
+            scores.append((hand, points, costs))
+        if len(scores) == 2 and duplicate_hand(scores[0][1], scores[1][1]):
+            scores = [min(scores, key=lambda item: min(item[2][side] for side in open_sides))]
+        if scores:
+            count = min(len(scores), len(open_sides))
+            hands, sides = min(
+                ((hands, sides) for hands in permutations(scores, count) for sides in permutations(open_sides, count)),
+                key=lambda pair: sum(hand[2][side] for hand, side in zip(*pair)),
+            )
+            for (hand, _, _), side in zip(hands, sides):
+                slots[side] = hand
+
+    def process(self, frame, captured_at):
+        # Brighten the MediaPipe input only, keeping the preview and orientation.
+        rgb = self._inference_rgb(frame)
+        rgb.flags.writeable = False
+        landmarks = self._holistic.process(rgb)
+        slots = [None, None]
+        candidates = [(hand, side) for side, field in enumerate(HAND_FIELDS)
+                      if (hand := getattr(landmarks, field)) is not None]
+        self._assign_hands(candidates, slots, landmarks.pose_landmarks, captured_at)
+        recovered = False
+        if any(hand is None for hand in slots) and captured_at >= self._search_after:
+            if self._hands is None:
+                self._hands = mp.solutions.hands.Hands(
+                    max_num_hands=2, model_complexity=0,
+                    min_detection_confidence=HAND_DETECTION_CONFIDENCE, min_tracking_confidence=0.5,
+                )
+            elif captured_at - self._last_hand_search_at > 0.5:
+                # Discard the hand tracker's stale region after a pause.
+                self._hands.reset()
+            self._last_hand_search_at = captured_at
+            detected = self._hands.process(rgb)
+            candidates = [(hand, int(label.classification[0].label == 'Left'))
+                          for hand, label in zip(detected.multi_hand_landmarks or (), detected.multi_handedness or ())]
+            before = sum(hand is not None for hand in slots)
+            self._assign_hands(candidates, slots, landmarks.pose_landmarks, captured_at)
+            recovered = sum(hand is not None for hand in slots) > before
+            # Keep tracking a useful recovery every frame, but throttle unsuccessful searches.
+            self._search_after = captured_at if recovered else captured_at + HAND_RETRY_SECONDS
+        for side, (field, hand) in enumerate(zip(HAND_FIELDS, slots)):
+            setattr(landmarks, field, hand)
+            if hand is not None:
+                points = hand_xy(hand)
+                previous = self._tracks[side]
+                elapsed = captured_at - previous[0] if previous is not None else 0
+                velocity = (points[0] - previous[1][0]) / elapsed if 0 < elapsed <= HAND_TRACK_MAX_AGE else np.zeros(2)
+                self._tracks[side] = (captured_at, points, velocity)
+        return CapturedFrame(frame, captured_at, landmarks), recovered
+
+    def _inference_rgb(self, frame):
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        height, width = frame.shape[:2]
+        sample = frame[height // 8:height - height // 8:8, width // 8:width - width // 8:8]
+        luma = cv2.cvtColor(sample, cv2.COLOR_BGR2GRAY)
+        level = float(np.percentile(luma, 70))
+        if self._light_level is None:
+            self._light_level = level
+        else:
+            self._light_level += 0.25 * (level - self._light_level)
+        if self._light_level < LOW_LIGHT_TARGET:
+            gamma = math.log(LOW_LIGHT_TARGET / 255) / math.log(max(self._light_level, 1) / 255)
+            gamma = max(LOW_LIGHT_MIN_GAMMA, gamma)
+            lut = np.rint(255 * (np.arange(256) / 255) ** gamma).astype(np.uint8)
+            rgb = cv2.LUT(rgb, lut)
+        return rgb
+
+    def close(self):
+        try:
+            self._holistic.close()
+        finally:
+            if self._hands is not None:
+                self._hands.close()
+
+
 class WebcamCapture:
     def __init__(self, camera_index):
         self._camera_index = camera_index
         self._camera = None
-        self._holistic = None
-        self._hands = None
+        self._tracker = None
 
     def __enter__(self):
         try:
             self._open_camera()
             self._camera_fps = self._calibrate_camera()
-            self._holistic = create_holistic()
-            self._light_level = None
-            self._last_hand_search_at = None
+            self._tracker = LandmarkTracker()
             self._fps_start = None
             self._fps_intervals = 0
             self._hand_frames = 0
@@ -189,23 +299,6 @@ class WebcamCapture:
         self._reopen_camera(request_fps=True)
         return self._probe_camera()[0]
 
-    def _inference_rgb(self, frame):
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        height, width = frame.shape[:2]
-        sample = frame[height // 8:height - height // 8:8, width // 8:width - width // 8:8]
-        luma = cv2.cvtColor(sample, cv2.COLOR_BGR2GRAY)
-        level = float(np.percentile(luma, 70))
-        if self._light_level is None:
-            self._light_level = level
-        else:
-            self._light_level += 0.25 * (level - self._light_level)
-        if self._light_level < LOW_LIGHT_TARGET:
-            gamma = math.log(LOW_LIGHT_TARGET / 255) / math.log(max(self._light_level, 1) / 255)
-            gamma = max(LOW_LIGHT_MIN_GAMMA, gamma)
-            lut = np.rint(255 * (np.arange(256) / 255) ** gamma).astype(np.uint8)
-            rgb = cv2.LUT(rgb, lut)
-        return rgb
-
     def _report_fps(self, frame, recovered):
         if self._fps_start is None:
             self._fps_start = frame.captured_at
@@ -229,25 +322,7 @@ class WebcamCapture:
         ok, frame = self._camera.read()
         if not ok:
             raise RuntimeError('อ่านภาพจากกล้องไม่ได้ โปรดตรวจสายกล้องหรือแอปที่ใช้งานกล้อง')
-        captured_at = time.perf_counter()
-        # Brighten the MediaPipe input only. Keep the original preview and orientation.
-        rgb = self._inference_rgb(frame)
-        rgb.flags.writeable = False
-        landmarks = self._holistic.process(rgb)
-        recovered = False
-        if landmarks.left_hand_landmarks is None or landmarks.right_hand_landmarks is None:
-            if self._hands is None:
-                # Search the whole frame, including when Holistic lost the body.
-                self._hands = mp.solutions.hands.Hands(
-                    max_num_hands=2, model_complexity=0,
-                    min_detection_confidence=HAND_DETECTION_CONFIDENCE, min_tracking_confidence=0.5,
-                )
-            elif captured_at - self._last_hand_search_at > 0.5:
-                # MediaPipe's tracker sees process calls, so discard a stale hand ROI after a pause.
-                self._hands.reset()
-            self._last_hand_search_at = captured_at
-            recovered = fill_missing_hands(landmarks, self._hands.process(rgb))
-        captured = CapturedFrame(frame, captured_at, landmarks)
+        captured, recovered = self._tracker.process(frame, time.perf_counter())
         self._report_fps(captured, recovered)
         return captured
 
@@ -256,15 +331,10 @@ class WebcamCapture:
 
     def _close(self):
         camera, self._camera = self._camera, None
-        holistic, self._holistic = self._holistic, None
-        hands, self._hands = self._hands, None
+        tracker, self._tracker = self._tracker, None
         try:
             if camera is not None:
                 camera.release()
         finally:
-            try:
-                if holistic is not None:
-                    holistic.close()
-            finally:
-                if hands is not None:
-                    hands.close()
+            if tracker is not None:
+                tracker.close()

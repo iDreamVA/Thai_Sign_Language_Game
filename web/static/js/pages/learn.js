@@ -9,7 +9,7 @@ export function renderLearn(catId, index) {
   if (!cat) return renderLearnList();
   index = Math.max(0, Math.min(cat.words.length - 1, Number(index) || 0));
   const item = cat.words[index], word = item.word, n = cat.words.length;
-  let best = 0, passed = false;
+  let passed = isLearned(cat.id, word);
 
   view.innerHTML = `
   <section class="learn wrap">
@@ -72,20 +72,16 @@ export function renderLearn(catId, index) {
   // กล้อง
   Camera.setTarget(word);
   requireCamera($('#cam'), (data) => {
-    const r = readResult(data, word, false);
-    if (r.score != null) best = Math.max(best, r.score);
-    if (best >= PASS && !passed) { passed = true; markLearned(cat.id, word); }
-    const s = best;
-    const cls = s >= PASS ? 'ok' : s > 0 ? 'near' : 'idle';
-    const label = passed ? 'ผ่านแล้ว' : r.label;
-    const stCls = passed ? 'ok' : r.cls;
-    Camera.color = stCls === 'near' ? '#E8875B' : '#F2B84B';
-    setViewfinder(data, stCls);
-    $('#cap').textContent = passed || r.cls !== 'near' ? r.cap : r.hint;
-    $('#st').className = `st ${stCls}`; $('#st').textContent = label;
-    $('#hint').textContent = passed ? 'ทำได้ดี ไปคำต่อไปได้เลย' : r.hint;
-    $('#result').className = `card result ${cls}`;
-    $('#track').className = `track ${cls}`; $('#track i').style.width = `${s * 100}%`;
+    const r = readResult(data, false);
+    const s = r.score ?? 0;
+    if (s >= PASS && !passed) { passed = true; markLearned(cat.id, word); }
+    Camera.color = r.cls === 'near' ? '#E8875B' : '#F2B84B';
+    setViewfinder(data, r.cls);
+    $('#cap').textContent = r.cap;
+    $('#st').className = `st ${r.cls}`; $('#st').textContent = r.label;
+    $('#hint').textContent = r.hint;
+    $('#result').className = `card result ${r.cls}`;
+    $('#track').className = `track ${r.cls}`; $('#track i').style.width = `${s * 100}%`;
     Fx.number($('#pct'), pct(s));
   });
 }

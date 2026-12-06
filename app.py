@@ -1,10 +1,19 @@
 import base64
+from binascii import Error as Base64Error
+from contextlib import asynccontextmanager
+from io import BytesIO
+from math import isfinite
+from pathlib import Path
 from typing import Dict
+
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
+from PIL import Image
+from pydantic import BaseModel, Field
 
 from backend import (
     SignLanguageModel,
@@ -13,11 +22,32 @@ from backend import (
     LearningSession,
     QuizSession
 )
+from backend.ai_model import MODEL_DIR, WINDOW_SECONDS
+from backend.curriculum import PASS_SCORE, STATIC_DIR
+
+
+MAX_FRAME_BYTES = 300_000
+
+
+@asynccontextmanager
+async def lifespan(application):
+    model = SignLanguageModel(getattr(application.state, 'model_dir', MODEL_DIR))
+    application.state.model = model
+    application.state.lessons = LessonManager(model)
+    application.state.tracker = ProgressTracker(Path(__file__).with_name('progress.json'))
+    try:
+        yield
+    finally:
+        model.close()
+        learning_sessions.clear()
+        quiz_sessions.clear()
+
 
 app = FastAPI(
     title="TSL Learning Web Application API",
     description="ระบบเรียนรู้และทดสอบภาษามือไทยด้วย AI (LSTM + MediaPipe)",
-    version="2.0.0"
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 # เปิด CORS รองรับการเชื่อมต่อจาก Frontend (ทั้งบนคอมพิวเตอร์และมือถือ)
@@ -29,49 +59,94 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 1. โหลดทรัพยากรส่วนกลางที่ใช้ร่วมกันครั้งเดียวตอนเปิดเซิร์ฟเวอร์
-ai_model = SignLanguageModel("tsl51_finger_geometry_bundle")
-tracker = ProgressTracker("progress.json")
-lesson_manager = LessonManager()
-
-# 2. เก็บ Session แยกตาม IP Address รองรับผู้ใช้งานหลายคนพร้อมกัน
 learning_sessions: Dict[str, LearningSession] = {}
 quiz_sessions: Dict[str, QuizSession] = {}
 
 
 # Schema สำหรับตรวจสอบข้อมูลภาพที่ส่งมาจากหน้าเว็บ
 class FramePayload(BaseModel):
-    frame: str
+    frame: str = Field(max_length=400_050)
+
+
+def decode_jpeg(data):
+    if not 0 < len(data) <= MAX_FRAME_BYTES:
+        raise HTTPException(400, 'ขนาดภาพไม่ถูกต้อง')
+    try:
+        with Image.open(BytesIO(data), formats=('JPEG',)) as image:
+            if max(image.size) > 1280:
+                raise ValueError('ภาพใหญ่เกินไป')
+            return cv2.cvtColor(np.asarray(image.convert('RGB')), cv2.COLOR_RGB2BGR)
+    except (OSError, ValueError, Image.DecompressionBombError) as error:
+        raise HTTPException(400, 'อ่านภาพ JPEG ไม่ได้') from error
 
 
 def decode_base64_frame(base64_str: str) -> np.ndarray:
-    """แปลงภาพ Base64 จากหน้าเว็บให้เป็นภาพ OpenCV (ndarray)"""
-    if "," in base64_str:
-        base64_str = base64_str.split(",")[1]
-    img_bytes = base64.b64decode(base64_str)
-    np_arr = np.frombuffer(img_bytes, np.uint8)
-    frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-    if frame is None:
-        raise HTTPException(status_code=400, detail="Invalid image frame data")
-    return frame
+    try:
+        return decode_jpeg(base64.b64decode(base64_str.split(',', 1)[-1], validate=True))
+    except (Base64Error, ValueError) as error:
+        raise HTTPException(400, 'อ่านภาพ Base64 ไม่ได้') from error
+
+
+@app.get('/health')
+def health():
+    return {'status': 'ready'}
+
+
+@app.get('/api/words')
+def get_words(request: Request, response: Response):
+    response.headers['Cache-Control'] = 'no-store'
+    return {
+        'categories': [
+            {'id': cat.key, 'title': cat.name,
+             'words': [{'word': word.word_name, 'clip': word.find_clip()} for word in cat.words]}
+            for cat in request.app.state.lessons.categories
+        ],
+        'passScore': PASS_SCORE, 'windowSeconds': WINDOW_SECONDS,
+    }
+
+
+@app.post('/api/frame')
+async def evaluate_frame(request: Request, target: str, sid: str = Query(min_length=1, max_length=64),
+                         t: float = Query(ge=0), e: int = Query(ge=0)):
+    model = request.app.state.model
+    if target not in model.targets or not isfinite(t):
+        raise HTTPException(400, 'คำเป้าหมายหรือเวลาของภาพไม่ถูกต้อง')
+    jpeg = bytearray()
+    async for chunk in request.stream():
+        if len(jpeg) + len(chunk) > MAX_FRAME_BYTES:
+            raise HTTPException(400, 'ขนาดภาพไม่ถูกต้อง')
+        jpeg.extend(chunk)
+
+    def process():
+        return model.evaluate(decode_jpeg(jpeg), t / 1000, target, sid, e)
+
+    return await run_in_threadpool(process)
+
+
+@app.post('/api/reset')
+def reset_stream(request: Request, sid: str = Query(min_length=1, max_length=64)):
+    request.app.state.model.reset(sid)
+    return {'ok': True}
 
 
 # --- Endpoints สำหรับหน้า Index ---
 @app.get("/api/categories")
 async def get_categories(request: Request):
     user_ip = request.client.host
-    return lesson_manager.get_categories_with_progress(user_ip, tracker)
+    return request.app.state.lessons.get_categories_with_progress(user_ip, request.app.state.tracker)
 
 
 # --- Endpoints สำหรับหน้า Learning ---
 @app.post("/api/learn/start/{cat_id}")
 async def start_learning(cat_id: int, request: Request):
     user_ip = request.client.host
-    category = lesson_manager.get_category_by_id(cat_id)
+    category = request.app.state.lessons.get_category_by_id(cat_id)
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
 
-    session = LearningSession(ai_model, tracker)
+    if previous := learning_sessions.get(user_ip):
+        request.app.state.model.reset(previous)
+    session = LearningSession(request.app.state.model, request.app.state.tracker)
     session.start_lesson(category, user_ip)
     learning_sessions[user_ip] = session
 
@@ -107,11 +182,13 @@ async def next_learning_word(request: Request):
 @app.post("/api/quiz/start/{cat_id}")
 async def start_quiz(cat_id: int, request: Request):
     user_ip = request.client.host
-    category = lesson_manager.get_category_by_id(cat_id)
+    category = request.app.state.lessons.get_category_by_id(cat_id)
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
 
-    session = QuizSession(ai_model, tracker)
+    if previous := quiz_sessions.get(user_ip):
+        request.app.state.model.reset(previous)
+    session = QuizSession(request.app.state.model, request.app.state.tracker)
     session.start_quiz(category, user_ip)
     quiz_sessions[user_ip] = session
 
@@ -141,3 +218,6 @@ async def next_quiz_question(request: Request):
     if next_q:
         return {"isFinished": False, "currentQuestion": next_q.get_word_info()}
     return {"isFinished": True, "message": "Congratulation! ทำแบบทดสอบครบทุกคำแล้ว"}
+
+
+app.mount('/', StaticFiles(directory=STATIC_DIR, html=True), name='frontend')

@@ -1,21 +1,21 @@
-# Docker Webcam API
+# Webcam Demo API
 
-เบราว์เซอร์เปิดเว็บแคมด้วย `getUserMedia()` แล้วส่งภาพ JPEG ของหนึ่งช่วงท่าพร้อมเวลาเก็บภาพไปยัง API ใน Docker ตัว API ใช้ MediaPipe หา landmark และเรียกโมเดล TorchScript ใน `webcam_demo/model` จากนั้นคืนผลเป็น JSON กล้องอยู่ฝั่งเบราว์เซอร์ จึงใช้ Docker Desktop บน Windows ได้โดยให้เบราว์เซอร์จัดการสิทธิ์กล้อง
+คู่มือนี้สำหรับเดโมแยกที่ใช้โมเดลใน `webcam_demo/model` เบราว์เซอร์ส่งภาพ JPEG ให้เดโมจับจุดด้วย MediaPipe แล้วคืนผล TorchScript เป็น JSON สำหรับหน้าเรียนและแบบทดสอบใน Docker ให้ใช้ [คู่มือเว็บ](../web/README.md)
 
 ## เปิดใช้งาน
 
-เปิด Docker Desktop ในโหมด Linux containers แล้วรันจากโฟลเดอร์หลักของโปรเจกต์ อิมเมจใช้ Python 3.11 และ PyTorch แบบ CPU สำหรับ `linux/amd64`
+สร้าง `.venv` ตาม [README หลัก](../README.md) แล้วรันจากโฟลเดอร์หลักของโปรเจกต์
 
 ```powershell
-docker build --platform linux/amd64 -t thai-sign-webcam .
-docker run --rm --name thai-sign-webcam -p 127.0.0.1:8000:8000 thai-sign-webcam
+uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\webcam_demo\requirements-api.txt
+.\webcam_demo\.venv\Scripts\python.exe -m uvicorn webcam_api:app --app-dir webcam_demo --host 127.0.0.1 --port 8000
 ```
 
 เปิด [หน้าทดลองเว็บแคม](http://localhost:8000/) แล้วกด **เปิดกล้อง** เพื่อดูเส้นข้อต่อมือจาก MediaPipe เลือกคำเป้าหมาย แล้วกด **เริ่มรอบทดสอบ** หรือ `Space` โปรแกรมให้เตรียมตัว 1.5 วินาที ตามด้วยช่วงทำท่า 2 วินาที พร้อมแสดงเวลาที่เหลือ จากนั้นจะแสดงคำทำนาย ความมั่นใจ และคะแนนคำเป้าหมาย กด `Esc` เพื่อปิดกล้อง
 
 กด **ข้อมูลที่ส่งและผลจาก API** เพื่อดูโครงสร้าง request และ JSON ที่ API ส่งกลับ ดู schema ของ HTTP ได้ที่ [Swagger UI](http://localhost:8000/docs) หรือ [OpenAPI JSON](http://localhost:8000/openapi.json) ตัวอย่างอยู่ใน [webcam_client.html](webcam_client.html)
 
-ปิด container ด้วย `docker stop thai-sign-webcam`
+ปิดเดโมด้วย `Ctrl+C`
 
 ## เส้นทาง HTTP
 
@@ -82,7 +82,7 @@ HTTP `200` คืน `status` เป็น `predicted` เมื่อโมเ�
 
 ## เชื่อมกับเว็บของเพื่อน
 
-ใช้ `getUserMedia({ video: true, audio: false })` จับภาพผ่าน `<canvas>` และส่ง `JSON.stringify({ frames })` ด้วย `fetch('/api/v1/predict', ...)` ตามตัวอย่างในหน้าทดลอง ให้เว็บเสิร์ฟเส้นทาง `/api/v1/` ผ่าน origin เดียวกันแล้วส่งต่อไปยัง container เช่นผ่าน reverse proxy เบราว์เซอร์เปิดกล้องได้บน `localhost` หรือ HTTPS และผู้ใช้ต้องให้สิทธิ์กล้อง [เอกสาร getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+ใช้ `getUserMedia({ video: true, audio: false })` จับภาพผ่าน `<canvas>` และส่ง `JSON.stringify({ frames })` ด้วย `fetch('/api/v1/predict', ...)` ตามตัวอย่างในหน้าทดลอง ให้เว็บเสิร์ฟเส้นทาง `/api/v1/` ผ่าน origin เดียวกัน เช่นผ่าน reverse proxy เบราว์เซอร์เปิดกล้องได้บน `localhost` หรือ HTTPS และผู้ใช้ต้องให้สิทธิ์กล้อง [เอกสาร getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 
 ## วัดเวลาตอบกลับบนคอมและมือถือ
 
@@ -101,8 +101,8 @@ P95 ใช้ค่าลำดับที่ปัดขึ้นจาก `0.
 
 ## ตรวจ API โดยไม่ใช้กล้อง
 
-ขณะ container ทำงาน ให้เปิด PowerShell อีกหน้าต่างที่โฟลเดอร์หลักแล้วรันคำสั่งนี้ โปรแกรมตรวจ schema รายการคลาส ผลจาก JPEG ภาพว่าง ภาพสดผ่าน WebSocket และการปฏิเสธ input ที่ผิดรูปแบบ
+ขณะเดโมทำงาน ให้เปิด PowerShell อีกหน้าต่างที่โฟลเดอร์หลักแล้วรันคำสั่งนี้ โปรแกรมตรวจ schema รายการคลาส ผลจาก JPEG ภาพว่าง ภาพสดผ่าน WebSocket และการปฏิเสธ input ที่ผิดรูปแบบ
 
 ```powershell
-Get-Content -Raw .\webcam_demo\check_webcam_api.py | docker exec -i thai-sign-webcam python -
+.\webcam_demo\.venv\Scripts\python.exe .\webcam_demo\check_webcam_api.py
 ```

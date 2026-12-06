@@ -101,10 +101,11 @@ const Fx = (() => {
   function number(el, to, { suffix = '<small>%</small>', ms = 450 } = {}) {
     if (!el) return;
     to = Math.round(to);
+    if (el._fxTo === to && ms > 0) return;
     const from = el._fxVal ?? (parseInt(el.textContent, 10) || 0);
     el._fxTo = to;
-    if (reduced() || from === to) { el._fxVal = to; el.innerHTML = to + suffix; return; }
     cancelAnimationFrame(el._fxRaf);
+    if (reduced() || from === to || ms <= 0) { el._fxVal = to; el.innerHTML = to + suffix; return; }
     const t0 = performance.now();
     const step = (t) => {
       const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
