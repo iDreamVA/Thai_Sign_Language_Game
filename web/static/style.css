@@ -689,3 +689,22 @@ body.fit .learn{height:auto;min-height:100%}
 .flip:hover{background:rgba(38,38,36,.92);border-color:var(--line3)}
 .flip[aria-pressed="true"]{color:var(--ac);border-color:var(--ac-line)}
 @media (max-width:639px){ .flip{top:8px;right:8px;width:34px;height:34px} }
+
+/* แบบทดสอบ: กล้องอยู่ในการ์ด "ลองทำ" แบบเดียวกับหน้าเรียน */
+.quiz-cam{min-height:0;height:100%}
+.quiz .quiz-cam .media{height:auto;flex:1;min-height:0;margin:0;aspect-ratio:auto;order:0}
+@media (max-width:1023px), (max-width:1439px) and (orientation:portrait){
+  .quiz-cam{order:3;flex:1;height:auto;min-height:240px}
+}
+/* มือถือ: ที่น้อย ไม่ใส่กรอบการ์ดกับหัว "ลองทำ" ให้กล้องได้พื้นที่เต็ม เหมือนเดิม */
+@media (max-width:639px){
+  .quiz-cam{min-height:150px;padding:0;border:0;background:none;gap:0}
+  .quiz-cam .panel-head{display:none}
+}
+@media (max-width:639px) and (max-height:620px){ .quiz-cam{min-height:120px} }
+
+/* แบบทดสอบบนจอคอม: คำถามอยู่กึ่งกลางระหว่างแถบข้อกับกล่องสถานะ ไม่ทิ้งช่องว่างไว้ด้านล่าง */
+@media (min-width:1440px), (min-width:1024px) and (orientation:landscape){
+  .quiz-q{margin:auto 0;padding:24px 0}
+  .quiz-status{margin-top:0}
+}

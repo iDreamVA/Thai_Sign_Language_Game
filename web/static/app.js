@@ -516,7 +516,10 @@ function renderQuiz(catId) {
         <button class="skip" id="skip">ข้ามข้อนี้</button>
       </div>
     </div>
-    <div class="media" id="cam">${viewfinder()}<div class="cam-cap" id="cap"></div></div>
+    <div class="card panel try quiz-cam">
+      <div class="panel-head"><h3>ลองทำ</h3></div>
+      <div class="media" id="cam">${viewfinder()}<div class="cam-cap" id="cap"></div></div>
+    </div>
   </section>`;
 
   const show = () => {
@@ -607,7 +610,7 @@ function route() {
   else renderHome();
   Fx.reveal(view, REVEAL);
 }
-const REVEAL = '.hero-text h1 span, .hero .cta, .hero .media, .list-head, .tabs, .grid2 > *, .crumbs, .word-row, .two > *, .result, .quiz-top, .quiz-q, .quiz-status, .quiz > .media';
+const REVEAL = '.hero-text h1 span, .hero .cta, .hero .media, .list-head, .tabs, .grid2 > *, .crumbs, .word-row, .two > *, .result, .quiz-top, .quiz-q, .quiz-status, .quiz > .quiz-cam';
 window.addEventListener('hashchange', route);
 
 fetch('/api/words').then((r) => r.json()).then((d) => { DATA = d; PASS = d.passScore || PASS; route(); }).catch(() => {
