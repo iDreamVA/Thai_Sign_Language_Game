@@ -798,3 +798,27 @@ body.fit .learn{height:auto;min-height:100%}
   .pct{font-size:24px}
   .quiz-cam{padding:6px 8px;gap:4px}
 }
+
+/* มือถือแนวนอน: เมนูเป็นแถบแนวตั้งชิดขอบขวา (แบบเดียวกับแถบล่างของมือถือแนวตั้ง) ไม่มีท้ายหน้า,
+   การ์ดหมวดเรียนเป็นแถวเดียว (ชื่อ+จำนวนคำ ซ้าย · แถบ+สถานะ ขวา) ไม่ให้ตัวหนังสือซ้อน */
+@media (orientation:landscape) and (max-height:500px){
+  body{padding-right:calc(84px + env(safe-area-inset-right))}
+  .nav-in{grid-template-columns:auto 1fr}
+  .nav-spacer{justify-self:end}
+  .menu{position:fixed;top:0;bottom:0;right:0;z-index:30;display:flex;flex-direction:column;justify-content:center;gap:6px;width:calc(84px + env(safe-area-inset-right));padding:8px calc(8px + env(safe-area-inset-right)) 8px 8px;background:var(--nav);border-left:1px solid var(--line);font-size:12px}
+  .menu a{flex-direction:column;justify-content:center;gap:3px;min-height:60px;padding:6px 2px;border-radius:12px;text-align:center}
+  .menu a svg{display:block}
+  .foot{display:none}
+  .home{min-height:calc(100vh - 53px);min-height:calc(100dvh - 53px);align-items:center}
+  .lgrid .lcard{padding:0 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head foot";align-items:center;gap:0 14px}
+  .lgrid .lcard-head{grid-area:head;justify-content:flex-start;gap:8px;min-width:0}
+  .lgrid .lcard-head h2{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .lgrid .lcard-head span{font-size:12.5px}
+  .lgrid .lcard .chips{display:none!important}
+  .lgrid .lcard-foot{grid-area:foot;margin:0;gap:10px}
+  .lgrid .lcard-foot .bar{width:60px;flex:none}
+  .lgrid .lstate{font-size:12.5px;min-width:0}
+}
+@media (orientation:landscape) and (max-height:420px){
+  .home{min-height:calc(100vh - 47px);min-height:calc(100dvh - 47px)}
+}
