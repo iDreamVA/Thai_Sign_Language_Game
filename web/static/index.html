@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TSL · ฝึกภาษามือไทยทีละคำ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-in wrap">
+      <a class="logo" href="#/">
+        <span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111110" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
+        <span>TSL</span>
+      </a>
+      <nav class="menu" aria-label="เมนูหลัก">
+        <a href="#/" data-nav="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>หน้าแรก</span></a>
+        <a href="#/learn" data-nav="learn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8"/></svg><span>เรียนรู้</span></a>
+        <a href="#/quiz" data-nav="quiz"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>แบบทดสอบ</span></a>
+      </nav>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+
+  <main id="view"></main>
+
+  <footer class="foot">
+    <div class="foot-in wrap">
+      <span>TSL · ฝึกภาษามือไทยทีละคำ</span>
+      <span class="course">CSS 232 OBJECT-ORIENTED PROGRAMMING</span>
+    </div>
+  </footer>
+
+  <!-- กล่องข้อความ (modal) -->
+  <div class="ovl" id="modal" hidden>
+    <div class="mdl" role="dialog" aria-modal="true" aria-labelledby="mdl-title">
+      <h2 id="mdl-title-row"><span class="mdl-icon" id="mdl-icon"></span><span id="mdl-title"></span></h2>
+      <p id="mdl-text"></p>
+      <div class="chips" id="mdl-chips"></div>
+      <div class="mdl-actions" id="mdl-actions"></div>
+    </div>
+  </div>
+
+  <script src="effects.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
