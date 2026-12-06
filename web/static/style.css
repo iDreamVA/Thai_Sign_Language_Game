@@ -660,3 +660,26 @@ body.fit .learn{height:auto;min-height:100%}
   .tabs::-webkit-scrollbar{display:none}
   .tabs button{padding:0 8px;font-size:12px}
 }
+
+/* หน้าเลือกหมวดเรียน: ชิปคำอยู่กึ่งกลางระหว่างชื่อหมวดกับแถบความคืบหน้า ไม่ชิดชื่อหมวด */
+@media (min-width:640px){
+  .lgrid .lcard .chips{margin:auto 0}
+  .lgrid .lcard-foot{margin-top:0}
+}
+
+/* หน้าเลือกหมวดทดสอบ: การ์ดยาว 2 คอลัมน์ 5 แถว แบบเดียวกับหน้าเลือกหมวดเรียน
+   หัวการ์ด = ชื่อหมวด + สถานะ, กลาง = ผลล่าสุด, ท้าย = แถบคะแนน + จำนวนข้อ + ปุ่ม */
+@media (min-width:640px){
+  .list .qgrid{--cols:2;--rows:5;--row-max:170px;gap:12px 20px}
+  .qgrid .qcard{padding:14px 22px;gap:8px}
+  .qgrid .qcard-head{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+  .qgrid .qcard-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .qgrid .qcard .badge{height:26px;padding:0 10px;font-size:12px;flex:none}
+  .qgrid .qcard p{display:block;margin:auto 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qgrid .qcard-foot{margin-top:0;gap:14px}
+  .qgrid .qcard .track{display:block;flex:1;margin:0}
+  .qgrid .qcard-foot span{display:inline;white-space:nowrap}
+  .qgrid .qcard-foot .btn.sm{height:34px}
+  @container (max-height:84px){ .qgrid .qcard p{display:none} }
+}
+@media (min-width:640px) and (max-height:700px){ .qgrid .qcard{padding:10px 20px;gap:6px} .list .qgrid{gap:8px 16px} }

@@ -366,7 +366,7 @@ function renderQuizList() {
   <section class="list wrap">
     <div class="list-head"><h1>เลือกหมวดทดสอบ</h1><span>ผ่านแล้ว ${count('pass')} จาก ${cats.length} หมวด</span></div>
     <div class="tabs" role="tablist">${tabs.map(([k, label, n]) => `<button role="tab" class="${k}${quizFilter === k ? ' on' : ''}" data-f="${k}" aria-selected="${quizFilter === k}">${label} <b>${n}</b></button>`).join('')}</div>
-    <div class="grid2">${shown.length ? shown.map(({ c, s }) => {
+    <div class="grid2 qgrid">${shown.length ? shown.map(({ c, s }) => {
       const q = quizOf(c), n = c.words.length;
       const badge = { todo: 'ยังไม่ทำ', fail: 'ไม่ผ่าน', pass: 'ผ่านแล้ว' }[s];
       const text = s === 'todo' ? 'ยังไม่เคยทำแบบทดสอบหมวดนี้'
@@ -378,8 +378,7 @@ function renderQuizList() {
       return `<article class="card qcard ${s}">
         <div class="qcard-head"><h2>${esc(c.title)}</h2><span class="badge ${s}">${badge}</span></div>
         <p>${text}</p>
-        <div class="track ${s === 'fail' ? 'near' : ''}"><i style="width:${width}%"></i></div>
-        <div class="qcard-foot"><span>${n} ข้อ</span>${btn}</div>
+        <div class="qcard-foot"><div class="track ${s === 'fail' ? 'near' : ''}"><i style="width:${width}%"></i></div><span>${n} ข้อ</span>${btn}</div>
       </article>`;
     }).join('') : '<div class="empty">ยังไม่มีหมวดในกลุ่มนี้</div>'}</div>
   </section>`;
