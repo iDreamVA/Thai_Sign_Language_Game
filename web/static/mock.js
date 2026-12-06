@@ -71,12 +71,6 @@
       g.fillStyle = '#3a3830';
       g.beginPath(); g.arc(320, 170 + Math.sin(t) * 2, 62, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.ellipse(320, 480, 170, 190, 0, Math.PI, 0); g.fill();
-      g.fillStyle = 'rgba(242,184,75,.85)'; g.font = '600 18px Mitr, sans-serif';
-      // ถ้าภาพกล้องถูกกลับซ้ายขวา (.mirror) ให้วาดตัวหนังสือกลับด้านไว้ก่อน จะได้อ่านได้ปกติบนจอ
-      const mirrored = localStorage.getItem('tsl-mirror') !== '0';
-      g.save(); if (mirrored) { g.translate(640, 0); g.scale(-1, 1); }
-      g.fillText('กล้องจำลอง (mock)', 18, 34);
-      g.restore();
       requestAnimationFrame(draw);
     })();
     return c.captureStream(15);
@@ -96,6 +90,9 @@
   .mock button{min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);font-size:12.5px;color:var(--text);transition:background .15s,border-color .15s}
   .mock button:hover{background:#2a2926;border-color:var(--line3)}
   .mock button.on{background:var(--ac);border-color:var(--ac);color:var(--ink);font-weight:600}
+  /* ป้ายบอกว่าเป็นกล้องจำลอง: ขนาดคงที่ ไม่ขยายตามภาพ และไม่กลับซ้ายขวาตามภาพ */
+  #cam:has(video)::before{content:"กล้องจำลอง (mock)";position:absolute;left:12px;top:12px;z-index:4;padding:5px 10px;border-radius:8px;background:rgba(15,15,14,.78);color:var(--ac);font-size:12.5px;font-weight:500;pointer-events:none}
+  @media (max-width:639px){#cam:has(video)::before{left:8px;top:8px;font-size:11.5px;padding:4px 8px}}
   .mock .note{font-size:11.5px;color:var(--faint);line-height:1.5}
   @media (max-width:1023px), (max-width:1439px) and (orientation:portrait){.mock{--navh:64px}}
   @media (max-width:639px){.mock{--navh:58px;left:12px;right:12px;width:auto}.mock button{min-height:40px}}`;
