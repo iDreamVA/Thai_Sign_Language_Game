@@ -646,3 +646,17 @@ body.fit .list{height:100%;display:flex;flex-direction:column}
   .two .vf i{width:22px;height:22px}
   .two .cam-cap{bottom:8px;font-size:12.5px}
 }
+
+/* จอเตี้ย (เช่น iPhone SE 375×667): คลิปกับกล้องไม่พอที่ ให้หน้าเลื่อนได้แทนการซ้อนทับกล่องผลลัพธ์
+   ถ้าที่พอ ทุกอย่างยังพอดีจอเหมือนเดิม */
+body.fit .learn{height:auto;min-height:100%}
+.two{min-height:auto}
+.two > .panel{min-height:auto}
+
+/* จอแคบมาก (320px): หัวรายการขึ้นบรรทัดใหม่ได้ แท็บเลื่อนแนวนอนได้ ไม่ถูกตัด */
+@media (max-width:359px){
+  .list-head{flex-wrap:wrap;row-gap:0}
+  .tabs{overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{padding:0 8px;font-size:12px}
+}

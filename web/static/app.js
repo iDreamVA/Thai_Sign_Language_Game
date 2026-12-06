@@ -533,7 +533,8 @@ function renderQuiz(catId) {
     const score = correct / n;
     const passed = score >= PASS;
     const prev = progress.quiz[cat.id] || {};
-    progress.quiz[cat.id] = { last: score, correct, total: n, passed: prev.passed || passed };
+    // หมวดที่เคยผ่านแล้ว ทำซ้ำได้คะแนนน้อยกว่าเดิม ให้เก็บผลเดิมไว้ ไม่งั้นการ์ดจะขึ้น "ผ่านแล้ว" คู่กับ "ถูก 0 จาก n ข้อ"
+    if (!(prev.passed && score < prev.last)) progress.quiz[cat.id] = { last: score, correct, total: n, passed: prev.passed || passed };
     store.save(progress);
     view.querySelectorAll('#seg i').forEach((el, i) => { el.className = results[i] ? 'done' : 'miss'; });
     const nxt = nextCat(cat.id);

@@ -72,7 +72,10 @@
       g.beginPath(); g.arc(320, 170 + Math.sin(t) * 2, 62, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.ellipse(320, 480, 170, 190, 0, Math.PI, 0); g.fill();
       g.fillStyle = 'rgba(242,184,75,.85)'; g.font = '600 18px Mitr, sans-serif';
+      // ภาพกล้องถูกกลับซ้ายขวา (.mirror) จึงวาดตัวหนังสือกลับด้านไว้ก่อน ให้อ่านได้ปกติบนจอ
+      g.save(); g.translate(640, 0); g.scale(-1, 1);
       g.fillText('กล้องจำลอง (mock)', 18, 34);
+      g.restore();
       requestAnimationFrame(draw);
     })();
     return c.captureStream(15);
