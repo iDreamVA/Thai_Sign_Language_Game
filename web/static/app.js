@@ -333,7 +333,7 @@ function renderLearnList() {
       const state = passed ? 'ผ่านแล้ว' : done ? `${done}/${n}` : 'ยังไม่เริ่ม';
       return `<article class="card lcard${passed ? ' done' : ''}">
         <div class="lcard-head"><h2><a href="#/learn/${c.id}/${firstUnlearned(c)}">${esc(c.title)}</a></h2><span>${n} คำ</span></div>
-        <div class="chips">${c.words.map((w, i) => `<a class="chip" href="#/learn/${c.id}/${i}">${esc(w.word)}</a>`).join('')}</div>
+        <div class="chips">${c.words.map((w, i) => `<a class="chip ${isLearned(c.id, w.word) ? 'done' : 'todo'}" href="#/learn/${c.id}/${i}">${esc(w.word)}</a>`).join('')}</div>
         <div class="lcard-foot"><span class="bar"><i style="width:${passed ? 100 : (done / n) * 100}%"></i></span>
           <span class="lstate${!passed && done ? ' num' : ''}">${state}</span></div>
       </article>`;
