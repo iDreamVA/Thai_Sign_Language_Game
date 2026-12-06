@@ -708,3 +708,15 @@ body.fit .learn{height:auto;min-height:100%}
   .quiz-q{margin:auto 0;padding:24px 0}
   .quiz-status{margin-top:0}
 }
+
+/* แบบทดสอบบนจอคอม: การ์ด "ลองทำ" กว้างและสัดส่วนเท่าการ์ด "ลองทำ" ของหน้าเรียน
+   (แบ่งคอลัมน์แบบเดียวกัน แล้วล็อกสัดส่วนการ์ด วางกึ่งกลางแนวตั้ง จึงอยู่ตำแหน่งใกล้เคียงกันตอนสลับหน้า) */
+@media (min-width:1024px) and (orientation:landscape), (min-width:1440px){
+  body.fit .quiz{grid-template-columns:1fr 1fr;gap:20px}
+  .quiz-side{padding-right:24px}
+  .quiz-cam{height:auto;max-height:100%;align-self:center;aspect-ratio:582/373}
+}
+@media (min-width:1440px){
+  body.fit .quiz{grid-template-columns:620fr 960fr}
+  .quiz-cam{aspect-ratio:950/588}
+}
