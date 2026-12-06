@@ -75,6 +75,7 @@ const questionOf = (w) => QUESTIONS[w] || `ทำท่าของคำว่�
 
 /* ================= ไอคอน ================= */
 const I = {
+  flip: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M8 7 3 12l5 5V7z"/><path d="M16 7l5 5-5 5V7z"/></svg>',
   arrow: '<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   replay: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
@@ -171,14 +172,30 @@ const Camera = {
   // ใส่ภาพกล้องลงในกล่อง .media แล้วเริ่มส่งภาพไปทำนาย
   attach(box, onResult) {
     const wrap = document.createElement('div');
-    wrap.className = 'fill mirror';
+    wrap.className = 'fill';
+    wrap.classList.toggle('mirror', this.mirrored());
     wrap.innerHTML = '<video autoplay playsinline muted></video><canvas></canvas>';
     box.prepend(wrap);
+    // ปุ่มกลับภาพซ้ายขวา (จำค่าไว้ในเครื่อง) กลับแค่ภาพที่เห็น ภาพที่ส่งไปทำนายไม่เปลี่ยน
+    box.querySelector('.flip')?.remove();
+    const flip = document.createElement('button');
+    flip.className = 'flip'; flip.type = 'button';
+    flip.title = 'กลับภาพซ้ายขวา'; flip.setAttribute('aria-label', 'กลับภาพซ้ายขวา');
+    flip.innerHTML = I.flip;
+    flip.setAttribute('aria-pressed', String(this.mirrored()));
+    flip.onclick = () => {
+      const on = !this.mirrored();
+      localStorage.setItem('tsl-mirror', on ? '1' : '0');
+      wrap.classList.toggle('mirror', on);
+      flip.setAttribute('aria-pressed', String(on));
+    };
+    box.appendChild(flip);
     this.video = $('video', wrap); this.overlay = $('canvas', wrap);
     this.video.srcObject = this.stream;
     this.onResult = onResult;
     this.loop();
   },
+  mirrored() { return localStorage.getItem('tsl-mirror') !== '0'; }, // ค่าเริ่มต้น: กลับภาพเหมือนส่องกระจก
   detach() { this.running = false; this.token++; this.onResult = null; this.video = null; },
   // เปลี่ยนคำ: นับรอบใหม่ (epoch) ผลของภาพที่ส่งไปก่อนเปลี่ยนคำจะถูกทิ้ง
   setTarget(word) { this.target = word; this.epoch++; this.reset(); },
