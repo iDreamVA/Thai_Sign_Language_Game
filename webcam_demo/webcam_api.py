@@ -1,7 +1,9 @@
 """Webcam preview and prediction interfaces."""
 
+import argparse
+import sys
 from base64 import b64decode
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from hashlib import file_digest
 from io import BytesIO
 from pathlib import Path
@@ -13,17 +15,18 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image
 from pydantic import BaseModel, Field
 
-from camera import CapturedFrame, create_holistic, extract_coordinates
-from tsl_inference import SignPredictor
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tsl_core.camera import LandmarkTracker
+from tsl_core.config import DEFAULT_MODEL_DIR
+from tsl_core.inference import SignPredictor
+from tsl_core.jpeg import INVALID_JPEG, MAX_JPEG_BYTES, MAX_JPEG_SIDE, decode_bgr_jpeg
 
 
 APP_DIR = Path(__file__).resolve().parent
-MAX_IMAGE_SIDE = 1280
-MAX_JPEG_BYTES = 300_000
-INVALID_JPEG = (ValueError, OSError, Image.DecompressionBombError)
 
 
 class WebcamFrame(BaseModel):
@@ -71,114 +74,131 @@ class ModelInfo(BaseModel):
     classes: list[SignClass]
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    model_dir = APP_DIR / "model"
-    predictor = SignPredictor(model_dir)
-    predictor.validate_webcam_model()
-    with (model_dir / "model.torchscript.pt").open("rb") as model_file:
-        model_sha256 = file_digest(model_file, "sha256").hexdigest()
-    app.state.predictor = predictor
-    app.state.model_info = {**predictor.metadata, "model_sha256": model_sha256}
-    yield
-
-
-app = FastAPI(title="Thai Sign Language Webcam API", version="1.0.0", lifespan=lifespan)
-
-
-@app.exception_handler(RequestValidationError)
 async def invalid_webcam_input(_request: Request, error: RequestValidationError):
     issue = error.errors()[0]
     location = ".".join(str(part) for part in issue["loc"])
     return JSONResponse({"detail": f"{location}: {issue['msg']}"}, status_code=422)
 
 
-@app.get("/", include_in_schema=False)
-def webcam_demo():
-    return FileResponse(APP_DIR / "webcam_client.html", media_type="text/html")
-
-
-@app.get("/health")
-def health():
-    return {"status": "ready"}
-
-
-@app.get("/api/v1/model", response_model=ModelInfo)
-def model_info(request: Request):
-    return request.app.state.model_info
-
-
-def decode_rgb_jpeg(data: bytes):
-    with Image.open(BytesIO(data), formats=("JPEG",)) as image:
-        if max(image.size) > MAX_IMAGE_SIDE:
-            raise ValueError(f"JPEG sides must be at most {MAX_IMAGE_SIDE} pixels")
-        return np.asarray(image.convert("RGB"))
-
-
 def decode_jpeg(frame: WebcamFrame, index: int):
     try:
-        return decode_rgb_jpeg(b64decode(frame.jpeg_base64, validate=True))
+        return decode_bgr_jpeg(b64decode(frame.jpeg_base64, validate=True))
     except INVALID_JPEG as error:
         raise HTTPException(422, f"frames[{index}].jpeg_base64 must contain a valid JPEG "
-                                 f"with each side at most {MAX_IMAGE_SIDE} pixels") from error
+                                 f"with each side at most {MAX_JPEG_SIDE} pixels") from error
 
 
-def render_preview(holistic, data: bytes):
-    rgb = decode_rgb_jpeg(data)
-    frame = CapturedFrame(rgb[:, :, ::-1], perf_counter(), holistic.process(rgb))
+def render_preview(tracker, data: bytes):
+    frame, _ = tracker.process(decode_bgr_jpeg(data), perf_counter())
     buffer = BytesIO()
     frame.preview().save(buffer, format="JPEG", quality=80)
     return buffer.getvalue()
 
 
-@app.websocket("/api/v1/preview")
-async def live_preview(socket: WebSocket):
-    origin = socket.headers.get("origin")
-    host = socket.url.netloc
-    if origin is not None and origin not in (f"http://{host}", f"https://{host}"):
-        await socket.close(code=1008)
-        return
+class WebcamAPI:
+    """Own the prediction model and routes for one webcam API."""
 
-    await socket.accept()
-    holistic = await run_in_threadpool(create_holistic)
-    try:
-        while True:
-            message = await socket.receive()
-            if message["type"] == "websocket.disconnect":
-                break
-            data = message.get("bytes")
-            if data is None:
-                await socket.close(code=1003)
-                break
-            if len(data) > MAX_JPEG_BYTES:
-                await socket.close(code=1009)
-                break
-            try:
-                annotated = await run_in_threadpool(render_preview, holistic, data)
-            except INVALID_JPEG:
-                await socket.close(code=1007)
-                break
-            await socket.send_bytes(annotated)
-    except WebSocketDisconnect:
-        pass
-    finally:
-        await run_in_threadpool(holistic.close)
+    def __init__(self, model_dir):
+        self._model_dir = model_dir
+        self.app = FastAPI(title="Thai Sign Language Webcam API", version="1.0.0", lifespan=self._lifespan)
+        self.app.add_exception_handler(RequestValidationError, invalid_webcam_input)
+        self.app.add_api_route("/", self.webcam_demo, include_in_schema=False)
+        self.app.add_api_route("/health", self.health)
+        self.app.add_api_route("/api/v1/model", self.model_info, response_model=ModelInfo)
+        self.app.add_api_route(
+            "/api/v1/predict", self.predict, methods=["POST"], response_model=PredictionResult,
+            responses={422: {"model": InvalidInput}},
+        )
+        self.app.add_api_websocket_route("/api/v1/preview", self.live_preview)
+
+    @asynccontextmanager
+    async def _lifespan(self, app: FastAPI):
+        model_dir = Path(getattr(app.state, 'model_dir', self._model_dir))
+        predictor = SignPredictor(model_dir)
+        with (model_dir / "model.torchscript.pt").open("rb") as model_file:
+            model_sha256 = file_digest(model_file, "sha256").hexdigest()
+        self._predictor = predictor
+        self._model_info = {**predictor.metadata, "model_sha256": model_sha256}
+        try:
+            yield
+        finally:
+            del self._predictor, self._model_info
+
+    def webcam_demo(self):
+        return FileResponse(APP_DIR / "webcam_client.html", media_type="text/html")
+
+    def health(self):
+        return {"status": "ready"}
+
+    def model_info(self):
+        return self._model_info
+
+    async def live_preview(self, socket: WebSocket):
+        origin = socket.headers.get("origin")
+        host = socket.url.netloc
+        if origin is not None and origin not in (f"http://{host}", f"https://{host}"):
+            await socket.close(code=1008)
+            return
+
+        await socket.accept()
+        tracker = await run_in_threadpool(LandmarkTracker)
+        try:
+            while True:
+                message = await socket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                data = message.get("bytes")
+                if data is None:
+                    await socket.close(code=1003)
+                    break
+                if len(data) > MAX_JPEG_BYTES:
+                    await socket.close(code=1009)
+                    break
+                try:
+                    annotated = await run_in_threadpool(render_preview, tracker, data)
+                except INVALID_JPEG:
+                    await socket.close(code=1007)
+                    break
+                await socket.send_bytes(annotated)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await run_in_threadpool(tracker.close)
+
+    def predict(self, window: WebcamWindow):
+        timestamps = np.array([frame.timestamp_ms for frame in window.frames])
+        if (np.diff(timestamps) <= 0).any():
+            raise HTTPException(422, "timestamp_ms must increase strictly across frames")
+
+        timestamps -= timestamps[0]
+        sequence = []
+        with closing(LandmarkTracker()) as tracker:
+            for index, frame in enumerate(window.frames):
+                captured, _ = tracker.process(decode_jpeg(frame, index), timestamps[index] / 1000)
+                sequence.append(captured.coordinates)
+        coordinates = np.stack(sequence)
+        if not np.isfinite(coordinates[:, :42]).all(axis=-1).any():
+            return {"status": "no_hands", "prediction": None}
+
+        prediction = self._predictor.predict_landmarks(coordinates, timestamps)
+        return {"status": "predicted", "prediction": prediction}
 
 
-@app.post("/api/v1/predict", response_model=PredictionResult, responses={422: {"model": InvalidInput}})
-def predict(window: WebcamWindow, request: Request):
-    timestamps = np.array([frame.timestamp_ms for frame in window.frames])
-    if (np.diff(timestamps) <= 0).any():
-        raise HTTPException(422, "timestamp_ms must increase strictly across frames")
+def create_app(model_dir=DEFAULT_MODEL_DIR):
+    return WebcamAPI(model_dir).app
 
-    # MediaPipe tracks landmarks across frames within this request.
-    with create_holistic() as holistic:
-        coordinates = np.stack([
-            extract_coordinates(holistic.process(decode_jpeg(frame, index)))
-            for index, frame in enumerate(window.frames)
-        ])
-    if not np.isfinite(coordinates[:, :42]).all(axis=-1).any():
-        return {"status": "no_hands", "prediction": None}
 
-    prediction = request.app.state.predictor.predict_landmarks(coordinates, timestamps - timestamps[0])
-    return {"status": "predicted", "prediction": prediction}
+app = create_app()
+
+
+if __name__ == '__main__':
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=8001)
+    parser.add_argument('--model-dir', type=Path)
+    args = parser.parse_args()
+    if args.model_dir is not None:
+        app.state.model_dir = args.model_dir
+    uvicorn.run(app, host=args.host, port=args.port, access_log=False)

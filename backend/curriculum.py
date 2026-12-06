@@ -1,9 +1,8 @@
-from pathlib import Path
+from tsl_core.config import PROJECT_ROOT
+from tsl_core.sign_catalog import CATEGORIES
 
-from webcam_demo.sign_catalog import CATEGORIES
 
-
-STATIC_DIR = Path(__file__).resolve().parents[1] / 'web' / 'static'
+STATIC_DIR = PROJECT_ROOT / 'web' / 'static'
 PASS_SCORE = 0.5
 WEB_TITLES = {
     'greetings': 'ทักทายและมารยาท',

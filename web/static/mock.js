@@ -134,34 +134,34 @@
     if (b.dataset.m) return setMode(b.dataset.m);
     const a = b.dataset.a;
     if (!window.TSL) return;
-    const { progress, store, toast, Camera, catById, markLearned, DATA } = TSL;
+    const { progress, vocabulary, toast, Camera } = TSL;
     togglePanel(false);
-    if (a === 'clear') { progress.learned = {}; progress.quiz = {}; store.save(progress); toast('ล้างความคืบหน้าแล้ว'); return rerender(); }
+    if (a === 'clear') { progress.clear(); toast('ล้างความคืบหน้าแล้ว'); return rerender(); }
     if (a === 'camReset') { localStorage.removeItem('tsl-camera-ok'); Camera.stop(); toast('ปิดกล้องแล้ว กดปุ่มเปิดกล้องเพื่อเปิดใหม่'); return rerender(); }
     if (a === 'learnAll') {
       const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
-      const cat = page === 'learn' || page === 'quiz' ? catById(decodeURIComponent(id || '')) : null;
+      const cat = page === 'learn' || page === 'quiz' ? vocabulary.find(decodeURIComponent(id || '')) : null;
       if (!cat) return toast('เปิดหน้าเรียนของหมวดใดหมวดหนึ่งก่อน');
-      cat.words.forEach((w) => markLearned(cat.id, w.word));
+      cat.words.forEach((w) => progress.markLearned(cat.id, w.word));
       toast(`ผ่านครบ ${cat.words.length} คำแล้ว กด "คำต่อไป" ที่คำสุดท้ายเพื่อดูพลุ`);
       location.hash = `#/learn/${cat.id}/${cat.words.length - 1}`;
       return rerender();
     }
     if (a === 'seed') {
-      const c = DATA.categories;
-      progress.learned = { [c[0].id]: c[0].words.map((w) => w.word), [c[1].id]: c[1].words.slice(0, 3).map((w) => w.word) };
-      progress.quiz = {
+      const c = vocabulary.categories;
+      const learned = { [c[0].id]: c[0].words.map((w) => w.word), [c[1].id]: c[1].words.slice(0, 3).map((w) => w.word) };
+      const quiz = {
         [c[0].id]: { last: 1, correct: c[0].words.length, total: c[0].words.length, passed: true },
         [c[1].id]: { last: 0.375, correct: 3, total: c[1].words.length, passed: false },
       };
-      store.save(progress); toast('ใส่สถานะตัวอย่างแล้ว: ผ่าน 1 หมวด ไม่ผ่าน 1 หมวด'); return rerender();
+      progress.replace({ learned, quiz }); toast('ใส่สถานะตัวอย่างแล้ว: ผ่าน 1 หมวด ไม่ผ่าน 1 หมวด'); return rerender();
     }
     if (a === 'passAll') {
-      DATA.categories.forEach((c) => {
-        c.words.forEach((w) => markLearned(c.id, w.word));
-        progress.quiz[c.id] = { last: 1, correct: c.words.length, total: c.words.length, passed: true };
+      vocabulary.categories.forEach((c) => {
+        c.words.forEach((w) => progress.markLearned(c.id, w.word));
+        progress.recordQuiz(c, c.words.length, c.words.length, vocabulary.passScore);
       });
-      store.save(progress); toast('สอบผ่านครบทุกหมวดแล้ว'); return rerender();
+      toast('สอบผ่านครบทุกหมวดแล้ว'); return rerender();
     }
   });
 })();

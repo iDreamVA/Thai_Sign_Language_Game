@@ -1,4 +1,4 @@
-"""Themed Thai Sign Language practice vocabulary and variant references."""
+"""Themed Thai Sign Language vocabulary and variant references."""
 
 
 CATEGORIES = {

@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from lesson_scoring import InsufficientTracking
+from tsl_core.config import GAP_RESET, PREDICT_EVERY
+
+from .lesson_scoring import InsufficientTracking
 
 
 @dataclass
@@ -76,13 +78,13 @@ class LiveRecognitionSession(RecognitionSession):
 
     def update(self, frame):
         now = frame.captured_at
-        if self._last_frame_time is not None and now - self._last_frame_time > 0.6:
+        if self._last_frame_time is not None and now - self._last_frame_time > GAP_RESET:
             self._samples.clear()
             self._clear_prediction()
         self._last_frame_time = now
         if frame.has_hands:
             self._last_hand_time = now
-        if self._last_hand_time is None or now - self._last_hand_time > 0.6:
+        if self._last_hand_time is None or now - self._last_hand_time > GAP_RESET:
             self._samples.clear()
             self._clear_prediction()
             self.view.status = 'ยังไม่พบมือ ยกมือให้อยู่ในภาพ'
@@ -92,7 +94,7 @@ class LiveRecognitionSession(RecognitionSession):
             self._samples.popleft()
         elapsed = now - self._samples[0][0]
         self.view.status = f'กำลังเก็บท่า {min(elapsed, self.seconds):.1f} / {self.seconds:g} วินาที'
-        if elapsed >= self.seconds and now - self._last_prediction_time >= 0.3:
+        if elapsed >= self.seconds and now - self._last_prediction_time >= PREDICT_EVERY:
             self._predict()
             self._last_prediction_time = now
 

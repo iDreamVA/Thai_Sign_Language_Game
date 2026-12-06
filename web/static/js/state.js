@@ -1,28 +1,118 @@
-/* ข้อมูลหมวดและคำ และความคืบหน้าของผู้ใช้ (เก็บใน localStorage) */
-/* ================= ข้อมูลและความคืบหน้า ================= */
-export let DATA = null;           // { categories:[{id,title,words:[{word,clip}]}], passScore }
-export let PASS = 0.5;            // คะแนนที่ถือว่าผ่าน (ทั้งท่าแต่ละคำ และแบบทดสอบทั้งหมวด) ค่าจริงมาจาก server.py
-export const store = {
-  key: 'tsl-progress-v2',
-  load() { try { return JSON.parse(localStorage.getItem(this.key)) || {}; } catch { return {}; } },
-  save(p) { localStorage.setItem(this.key, JSON.stringify(p)); },
-};
-export const progress = Object.assign({ learned: {}, quiz: {} }, store.load());
-export function markLearned(cat, word) {
-  const list = progress.learned[cat] || (progress.learned[cat] = []);
-  if (!list.includes(word)) { list.push(word); store.save(progress); }
-}
-export const isLearned = (cat, word) => (progress.learned[cat] || []).includes(word);
-export const learnedCount = (cat) => cat.words.filter((w) => isLearned(cat.id, w.word)).length;
-export const quizOf = (cat) => progress.quiz[cat.id] || null;
-export const quizState = (cat) => { const q = quizOf(cat); return !q ? 'todo' : q.passed ? 'pass' : 'fail'; };
-export const catById = (id) => DATA.categories.find((c) => c.id === id);
-export const nextCat = (id) => { const i = DATA.categories.findIndex((c) => c.id === id); return DATA.categories[i + 1] || null; };
-export const totalWords = () => DATA.categories.reduce((a, c) => a + c.words.length, 0);
-export function firstUnlearned(c) {
-  const i = c.words.findIndex((w) => !isLearned(c.id, w.word));
-  return i < 0 ? 0 : i;
+/* ข้อมูลคำศัพท์และความคืบหน้าของผู้เรียน */
+
+class Vocabulary {
+  #categories = [];
+  #ready = false;
+  #passScore = 0.5;
+
+  get ready() { return this.#ready; }
+  get categories() { return this.#categories; }
+  get passScore() { return this.#passScore; }
+
+  load(data) {
+    this.#categories = data.categories;
+    this.#passScore = data.passScore || this.#passScore;
+    this.#ready = true;
+  }
+
+  find(id) { return this.#categories.find((category) => category.id === id); }
+
+  next(id) {
+    const index = this.#categories.findIndex((category) => category.id === id);
+    return this.#categories[index + 1] || null;
+  }
+
+  totalWords() {
+    return this.#categories.reduce((total, category) => total + category.words.length, 0);
+  }
 }
 
-// ตั้งข้อมูลหมวดและคำที่ได้จาก /api/words
-export function setData(d) { DATA = d; PASS = d.passScore || PASS; }
+class LearningProgress {
+  #key = 'tsl-progress-v2';
+  #data;
+
+  constructor() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(this.#key)); } catch {}
+    this.#data = { learned: {}, quiz: {}, ...saved };
+  }
+
+  #save() { localStorage.setItem(this.#key, JSON.stringify(this.#data)); }
+
+  replace({ learned, quiz }) {
+    this.#data = { learned, quiz };
+    this.#save();
+  }
+
+  clear() { this.replace({ learned: {}, quiz: {} }); }
+
+  markLearned(categoryId, word) {
+    const list = this.#data.learned[categoryId] || (this.#data.learned[categoryId] = []);
+    if (!list.includes(word)) {
+      list.push(word);
+      this.#save();
+    }
+  }
+
+  isLearned(categoryId, word) {
+    return (this.#data.learned[categoryId] || []).includes(word);
+  }
+
+  learnedCount(category) {
+    return category.words.filter((item) => this.isLearned(category.id, item.word)).length;
+  }
+
+  firstUnlearned(category) {
+    const index = category.words.findIndex((item) => !this.isLearned(category.id, item.word));
+    return index < 0 ? 0 : index;
+  }
+
+  quizOf(category) { return this.#data.quiz[category.id] || null; }
+
+  quizState(category) {
+    const quiz = this.quizOf(category);
+    if (!quiz) return 'todo';
+    return quiz.passed ? 'pass' : 'fail';
+  }
+
+  recordQuiz(category, correct, total, passScore) {
+    const score = correct / total;
+    const passed = score >= passScore;
+    const previous = this.quizOf(category);
+    if (!(previous?.passed && score < previous.last)) {
+      this.#data.quiz[category.id] = { last: score, correct, total, passed: Boolean(previous?.passed || passed) };
+    }
+    this.#save();
+    return { score, passed };
+  }
+}
+
+export const vocabulary = new Vocabulary();
+export const progress = new LearningProgress();
+
+export class QuizAttempt {
+  #words;
+  #answers = [];
+  #index = 0;
+
+  constructor(words) { this.#words = [...words]; }
+
+  get total() { return this.#words.length; }
+  get index() { return this.#index; }
+  get word() { return this.#words[this.#index]; }
+  get correct() { return this.#answers.filter(Boolean).length; }
+  get locked() { return this.#index >= this.total || this.#index in this.#answers; }
+
+  isCorrect(index) { return this.#answers[index] === true; }
+
+  answer(correct) {
+    if (this.locked) return false;
+    this.#answers[this.#index] = correct;
+    return true;
+  }
+
+  advance() {
+    if (this.#index in this.#answers) this.#index += 1;
+    return this.#index < this.total;
+  }
+}

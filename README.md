@@ -2,7 +2,21 @@
 
 โปรเจกต์ทดลองรู้จำคำภาษามือไทยผ่านเว็บแคม ใช้ MediaPipe จับจุดบนร่างกายและ LSTM ชั้นเดียวแบบทิศทางเดียว โหมด `geometry_motion` จำแนก 52 คลาสจากชุดข้อมูล TSL‑51 (51 รูปท่าและคลาส `null_act`) โมเดลที่เทรนแล้วอยู่ในโปรเจกต์ เปิดกล้องและทดสอบได้ด้วย CPU โดยดาวน์โหลดชุดข้อมูล TSL‑51 เพิ่มเฉพาะตอนเทรนใหม่
 
-เปิดหน้าเรียนและแบบทดสอบที่ `http://127.0.0.1:8000` ด้วย Docker หรือ PowerShell ตาม [คู่มือเว็บ](web/README.md) หน้าเว็บใช้กล้องของเบราว์เซอร์และวัดคะแนนเฉพาะคำที่กำลังฝึกจาก `tsl51_finger_geometry_bundle`
+ทั้งสามทางเข้าใช้โค้ดจับจุด เตรียมข้อมูล และทำนายใน `tsl_core/` กับโมเดล Finger Geometry จาก `bundle/tsl51_finger_geometry_bundle` เป็นค่าเริ่มต้น
+
+| ทางเข้า | คำสั่งจากโฟลเดอร์หลัก | ไฟล์เริ่มทำงาน |
+| --- | --- | --- |
+| เว็บเรียนและสอบ | `.\web\run.ps1` | `web/learning_api.py` ผ่าน `web/server.py` |
+| โปรแกรมกล้องบนคอม | `.\webcam_demo\run.ps1` | `webcam_demo/desktop.py` |
+| เว็บทดสอบ Webcam API | `.\webcam_demo\.venv\Scripts\python.exe -m webcam_demo.webcam_api` | `webcam_demo/webcam_api.py` |
+
+ไฟล์ `app.py` ที่โฟลเดอร์หลักและใน `webcam_demo/` ทำหน้าที่ส่งต่อคำสั่งรันรุ่นเดิมไปยังเว็บเรียนและโปรแกรมกล้องตามลำดับ
+
+เว็บเรียนเปิดที่ `http://127.0.0.1:8000` และเว็บทดสอบ Webcam API เปิดที่ `http://127.0.0.1:8001` ดูวิธีติดตั้งและรันใน [คู่มือเว็บ](web/README.md) และ [คู่มือ Webcam API](webcam_demo/WEBCAM_API.md)
+
+`LearningAPI` ดูแลโมเดล บทเรียน และทะเบียนเซสชันของเว็บเรียน ส่วน `WebcamAPI` ดูแลโมเดลสำหรับทำนายเป็นชุด และเปิดตัวติดตามแยกตามการเชื่อมต่อภาพสด โปรแกรม `DesktopApplication` ประกอบกล้อง เซสชัน และหน้าต่าง Tkinter หรือ OpenCV จากตัวเลือกที่ผู้ใช้ระบุ
+
+`LearningSession` และ `QuizSession` สืบทอดการติดตามคำปัจจุบันจาก `SignSession` ในเบราว์เซอร์ `CameraController` ดูแลกล้องและรอบส่งภาพ ส่วน `LearningProgress` อ่านและบันทึกความคืบหน้าใน `localStorage` และ `QuizAttempt` เก็บคำตอบของข้อสอบรอบปัจจุบัน
 
 ## 1. ดาวน์โหลดโปรเจกต์
 
@@ -44,7 +58,7 @@ uv pip check --python .\webcam_demo\.venv\Scripts\python.exe
 .\webcam_demo\.venv\Scripts\python.exe -c "import sys, platform; print(sys.version.split()[0], platform.machine())"
 ```
 
-บรรทัดสุดท้ายควรแสดง `3.11.x AMD64` โดย `AMD64` คือชื่อสถาปัตยกรรม x64 ทั้งบน Intel และ AMD ไฟล์ [`requirements.txt`](webcam_demo/requirements.txt) ระบุเวอร์ชัน MediaPipe `0.10.21`, NumPy `1.26.4`, OpenCV Contrib `4.11.0.86`, Pillow `11.3.0` และ PyTorch `2.7.1` คำสั่งด้านล่างเรียก Python ใน `.venv` โดยตรง จึงใช้ได้ทันทีเมื่อเปิด Terminal ใหม่ที่โฟลเดอร์หลัก
+บรรทัดสุดท้ายควรแสดง `3.11.x AMD64` โดย `AMD64` คือชื่อสถาปัตยกรรม x64 ทั้งบน Intel และ AMD ไฟล์ [`requirements-ai.txt`](requirements-ai.txt) ระบุเวอร์ชันของไลบรารี AI ที่ทั้งสามทางเข้าใช้ร่วมกัน
 
 <details>
 <summary>ติดตั้งด้วย Python และ pip โดยตรง</summary>
@@ -63,17 +77,17 @@ py -3.11 -m venv .\webcam_demo\.venv
 
 ## 3. ตรวจการติดตั้งและเปิดกล้อง
 
-สองคำสั่งแรกตรวจโมเดล การจับจุด และการบันทึกผลด้วยข้อมูลจำลอง คำสั่งแรกควรขึ้น `OK: MediaPipe, TorchScript, 52 classes, 48 frames, 216 features` ส่วนคำสั่งที่สองควรขึ้น `PASS` คำสั่งที่สามจะเปิดกล้องจริง
+สองคำสั่งแรกตรวจโมเดล การจับจุด และการบันทึกผลด้วยข้อมูลจำลอง คำสั่งแรกควรขึ้น `OK: MediaPipe, TorchScript, 52 classes, 30 frames, 216 features` ส่วนคำสั่งที่สองควรขึ้น `PASS` คำสั่งที่สามจะเปิดกล้องจริง
 
 ```powershell
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --self-check
+.\webcam_demo\run.ps1 --self-check
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\check_pipeline.py
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py
+.\webcam_demo\run.ps1
 ```
 
 ให้กล้องเห็นหน้า ไหล่ และมือทั้งสองข้าง ทำทีละคำประมาณ 2 วินาที กด `Space` เพื่อล้างช่วงท่าแล้วเริ่มจับใหม่ กด `Esc` เพื่อออก ปิดหน้าต่างกล้องก่อนลองคำสั่งถัดไป
 
-เปิดแบบสั้นได้ด้วย `.\webcam_demo\run.ps1` ถ้าใช้ VS Code ให้เปิดโฟลเดอร์ `webcam_demo` โดยตรง ติดตั้งส่วนขยาย **Python** และ **Python Debugger** ของ Microsoft เลือก `.venv\Scripts\python.exe` เป็น interpreter แล้วกด `F5` ที่รายการ **Thai Sign Language Webcam** [คู่มือ Python ใน VS Code](https://code.visualstudio.com/docs/python/python-quick-start)
+ถ้าใช้ VS Code ให้เปิดโฟลเดอร์ `webcam_demo` โดยตรง ติดตั้งส่วนขยาย **Python** และ **Python Debugger** ของ Microsoft เลือก `.venv\Scripts\python.exe` เป็น interpreter แล้วกด `F5` ที่รายการ **Thai Sign Language Webcam** [คู่มือ Python ใน VS Code](https://code.visualstudio.com/docs/python/python-quick-start)
 
 ## 4. คำสั่งที่ใช้ใน Terminal
 
@@ -81,31 +95,31 @@ py -3.11 -m venv .\webcam_demo\.venv
 
 ```powershell
 # ดูคำสั่งและตัวเลือกทั้งหมด
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --help
+.\webcam_demo\run.ps1 --help
 
 # ดูหมวด คำศัพท์ทั้งหมด และรูปท่าในหมวดแนะนำตัวและครอบครัว
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --list-categories
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --list-words
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --list-words --category family
+.\webcam_demo\run.ps1 --list-categories
+.\webcam_demo\run.ps1 --list-words
+.\webcam_demo\run.ps1 --list-words --category family
 
 # เปิดกล้องและแสดงผลเฉพาะหมวดทักทาย
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --category greetings
+.\webcam_demo\run.ps1 --category greetings
 
 # ทดสอบคำเป้าหมาย 10 รอบ แล้วเก็บผลเป็น CSV
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --target "ขอบคุณ"
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --target "ฉัน_var_1" --results-dir .\webcam_demo\sessions
+.\webcam_demo\run.ps1 --target "ขอบคุณ"
+.\webcam_demo\run.ps1 --target "ฉัน_var_1" --results-dir .\webcam_demo\sessions
 
 # ซ้อมคำเป้าหมายและแสดงเฉพาะคะแนนของคำนั้นต่อรอบ
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --target "ขอบคุณ" --score-only
+.\webcam_demo\run.ps1 --target "ขอบคุณ" --score-only
 
 # ใช้กล้องตัวที่สอง จับท่า 3 วินาที และเปิดหน้าต่าง OpenCV
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --camera 1 --window-seconds 3 --ui opencv
+.\webcam_demo\run.ps1 --camera 1 --window-seconds 3 --ui opencv
 
 # ตรวจโมเดล Plain LSTM ด้วยค่าจากการประเมินใน bundle
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --model-dir .\bundle\tsl51_plain_lstm_bundle --self-check
+.\webcam_demo\run.ps1 --model-dir .\bundle\tsl51_plain_lstm_bundle --self-check
 
 # เปิดกล้องด้วยค่าจาก bundle เดียวกัน
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\app.py --model-dir .\bundle\tsl51_plain_lstm_bundle
+.\webcam_demo\run.ps1 --model-dir .\bundle\tsl51_plain_lstm_bundle
 
 # สร้างรายงานรายคำจากผลทดสอบ Plain LSTM
 .\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\review_model.py --bundle .\bundle\tsl51_plain_lstm_bundle --output .\webcam_demo\reports\plain_lstm_word_report.csv
@@ -122,9 +136,9 @@ py -3.11 -m venv .\webcam_demo\.venv
 
 ## 5. โมเดลและผลการเทรนปัจจุบัน
 
-เดโมและ bundle ใช้ไฟล์ TorchScript ตัวเดียวกัน การเปิดกล้องตามข้อ 3 ใช้ metadata ของเดโมที่เตรียมอินพุต 48 เฟรมและ threshold `0.0` ส่วน `--model-dir` ในข้อ 4 ใช้ metadata ของ bundle ที่เตรียมอินพุต 30 เฟรมและ threshold `0.15` ซึ่งเป็นค่าที่ใช้สรุปผลการประเมินด้านล่าง
+โมเดลเริ่มต้น Finger Geometry ใช้อินพุต 30 เฟรมและเกณฑ์ความมั่นใจ `0.23` ทั้งสามทางเข้ารับ `--model-dir` เพื่อเลือกโมเดลอื่น ถ้าต้องการค่าของเดโมกล้องเดิม ให้ชี้ไปที่ `webcam_demo/model` ซึ่งใช้ Plain LSTM ที่ 48 เฟรมและเกณฑ์ `0.0`
 
-บนชุดทดสอบ `tsl51_user` จำนวน 391 คลิป รุ่น `geometry_motion` ได้ accuracy **53.20%** และ macro-F1 **52.84%** ที่ threshold `0.15` ดู [รายละเอียดโมเดลและไฟล์ผลประเมิน](bundle/README.md)
+รุ่น Plain LSTM แบบ `geometry_motion` ใน `bundle/tsl51_plain_lstm_bundle` ได้ accuracy **53.20%** และ macro-F1 **52.84%** ที่เกณฑ์ `0.15` บนชุดทดสอบ `tsl51_user` จำนวน 391 คลิป ดู [รายละเอียดโมเดลและไฟล์ผลประเมิน](bundle/README.md)
 
 - ผลรวมการเทรนและ calibration [results.png](bundle/tsl51_plain_lstm_bundle/results.png)
 - กราฟ train/validation ของแต่ละโหมด [coordinates](bundle/tsl51_plain_lstm_bundle/coordinates_history.png) · [geometry](bundle/tsl51_plain_lstm_bundle/geometry_history.png) · [geometry_motion](bundle/tsl51_plain_lstm_bundle/geometry_motion_history.png)
@@ -146,4 +160,4 @@ py -3.11 -m venv .\webcam_demo\.venv
 | `DLL load failed` ตอน import `torch`, `cv2` หรือ `mediapipe` | เช็ก Python x64 และติดตั้งหรือ Repair [Microsoft Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist#latest-supported-redistributable-version) หาก DLL ที่แจ้งคือ Tk ให้ลอง `--ui opencv` |
 | เปิดเว็บแคมไม่ได้ | เปิดสิทธิ์กล้องและ **Let desktop apps access your camera** ใน Windows Settings ปิดโปรแกรมอื่นที่ใช้กล้อง แล้วลอง `--camera 1` ถ้ามีมากกว่าหนึ่งตัว |
 | PowerShell บล็อก `run.ps1` | ใช้คำสั่งที่เรียก `app.py` ผ่าน `.venv\Scripts\python.exe` โดยตรงจากข้อ 3 |
-| หา `model.torchscript.pt` หรือ `metadata.json` ไม่เจอ | เช็กว่า ZIP แตกครบและไฟล์ทั้งคู่อยู่ใน `webcam_demo/model/` หรือใช้ `--model-dir` ไปยัง bundle ที่ครบ |
+| หา `model.torchscript.pt` หรือ `metadata.json` ไม่เจอ | ตรวจว่า ZIP แตกครบและไฟล์ทั้งคู่อยู่ใน `bundle/tsl51_finger_geometry_bundle/` หรือใช้ `--model-dir` ชี้ไปที่โมเดลที่มีไฟล์ครบ |

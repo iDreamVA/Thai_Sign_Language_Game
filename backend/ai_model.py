@@ -4,19 +4,15 @@ from pathlib import Path
 from threading import Lock
 from time import monotonic
 
-import numpy as np
-import torch
 import cv2
+import numpy as np
 
-from webcam_demo.camera import LandmarkTracker
-from webcam_demo.sign_catalog import SignCatalog
-from webcam_demo.tsl_inference import SignPredictor
+from tsl_core.camera import LandmarkTracker
+from tsl_core.config import DEFAULT_MODEL_DIR, GAP_RESET, PREDICT_EVERY, WINDOW_SECONDS
+from tsl_core.inference import SignPredictor
+from tsl_core.sign_catalog import SignCatalog
 
 
-MODEL_DIR = Path(__file__).resolve().parents[1] / 'bundle' / 'tsl51_finger_geometry_bundle'
-WINDOW_SECONDS = 2.0
-PREDICT_EVERY = 0.3
-GAP_RESET = 0.6
 STREAM_TIMEOUT = 120
 MAX_HAND_GAP = 0.15
 
@@ -38,12 +34,10 @@ def bridge_hand_gaps(coordinates, stamps):
 
 
 class SignLanguageModel:
-    def __init__(self, model_dir=MODEL_DIR):
-        torch.set_num_threads(min(torch.get_num_threads(), 4))
+    def __init__(self, model_dir=DEFAULT_MODEL_DIR):
         cv2.setNumThreads(1)
-        self.predictor = SignPredictor(model_dir)
-        self.predictor.validate_webcam_model()
-        self.groups = SignCatalog(self.predictor.metadata).grouped_classes()
+        self._predictor = SignPredictor(model_dir)
+        self.groups = SignCatalog(self._predictor.metadata).grouped_classes()
         report = Path(model_dir) / 'tsl51_user_per_class.csv'
         f1 = {}
         if report.is_file():
@@ -65,16 +59,16 @@ class SignLanguageModel:
             for key, stream in list(self._streams.items()):
                 if used_at - stream.used_at > STREAM_TIMEOUT and stream.lock.acquire(blocking=False):
                     try:
-                        self._streams.pop(key).tracker.close()
+                        self._streams.pop(key).close()
                     finally:
                         stream.lock.release()
             if sid not in self._streams:
-                self._streams[sid] = RecognitionStream()
+                self._streams[sid] = RecognitionStream(self._predictor)
             stream = self._streams[sid]
             stream.lock.acquire()
             stream.used_at = used_at
         try:
-            return stream.process(image, now, self.targets[word], epoch, self.predictor)
+            return stream.process(image, now, self.targets[word], epoch)
         finally:
             stream.lock.release()
 
@@ -83,7 +77,7 @@ class SignLanguageModel:
             stream = self._streams.pop(sid, None)
             if stream is not None:
                 with stream.lock:
-                    stream.tracker.close()
+                    stream.close()
 
     def close(self):
         for sid in list(self._streams):
@@ -91,53 +85,58 @@ class SignLanguageModel:
 
 
 class RecognitionStream:
-    def __init__(self):
-        self.tracker = LandmarkTracker()
+    """Own timestamped observations and the tracker for one live stream."""
+
+    def __init__(self, predictor: SignPredictor):
+        self._tracker = LandmarkTracker()
+        self._predictor = predictor
         self.lock = Lock()
         self.used_at = monotonic()
-        self.samples = deque(maxlen=120)
-        self.last_frame = None
-        self.last_epoch = None
-        self.reset()
+        self._samples = deque(maxlen=120)
+        self._last_frame = None
+        self._last_epoch = None
+        self._reset_window()
 
-    def reset(self):
-        self.samples.clear()
-        self.last_hand = None
-        self.last_predict = float('-inf')
-        self.result = None
+    def close(self):
+        self._tracker.close()
 
-    def process(self, image, now, target, epoch, predictor):
+    def _reset_window(self):
+        self._samples.clear()
+        self._last_hand = None
+        self._last_predict = float('-inf')
+        self._result = None
+
+    def process(self, image, now, target, epoch):
         key = (epoch, target['index'])
-        if self.last_frame is not None and (now <= self.last_frame or (self.last_epoch and epoch < self.last_epoch[0])):
+        if self._last_frame is not None and (now <= self._last_frame or epoch < self._last_epoch[0]):
             return {'hands': [], 'state': 'collecting', 'progress': 0, 'result': None}
-        if key != self.last_epoch or (self.last_frame is not None and now - self.last_frame > GAP_RESET):
-            self.reset()
-        self.last_epoch = key
-        self.last_frame = now
-        frame, _ = self.tracker.process(image, now)
+        if key != self._last_epoch or (self._last_frame is not None and now - self._last_frame > GAP_RESET):
+            self._reset_window()
+        self._last_frame, self._last_epoch = now, key
+        frame, _ = self._tracker.process(image, now)
         hands, hand_sides = [], []
         for side, hand in enumerate((frame.landmarks.left_hand_landmarks, frame.landmarks.right_hand_landmarks)):
             if hand is not None:
                 hands.append([[round(point.x, 4), round(point.y, 4)] for point in hand.landmark])
                 hand_sides.append(side)
         if hands:
-            self.last_hand = now
-        if self.last_hand is None or now - self.last_hand > GAP_RESET:
-            self.reset()
+            self._last_hand = now
+        if self._last_hand is None or now - self._last_hand > GAP_RESET:
+            self._reset_window()
             return {'hands': [], 'state': 'nohand', 'progress': 0, 'result': None}
 
-        self.samples.append((now, frame.coordinates))
-        while len(self.samples) > 2 and self.samples[1][0] <= now - WINDOW_SECONDS:
-            self.samples.popleft()
-        elapsed = now - self.samples[0][0]
-        if elapsed >= WINDOW_SECONDS and now - self.last_predict >= PREDICT_EVERY:
-            stamps, coordinates = zip(*self.samples)
+        self._samples.append((now, frame.coordinates))
+        while len(self._samples) > 2 and self._samples[1][0] <= now - WINDOW_SECONDS:
+            self._samples.popleft()
+        elapsed = now - self._samples[0][0]
+        if elapsed >= WINDOW_SECONDS and now - self._last_predict >= PREDICT_EVERY:
+            stamps, coordinates = zip(*self._samples)
             stamps = np.array(stamps) - stamps[0]
             sequence = bridge_hand_gaps(np.stack(coordinates), stamps)
-            prediction = predictor.predict_landmarks(sequence, stamps * 1000)
-            self.result = {'target': target['thai'], 'score': prediction['probabilities'][target['index']]}
-            self.last_predict = now
+            prediction = self._predictor.predict_landmarks(sequence, stamps * 1000)
+            self._result = {'target': target['thai'], 'score': prediction['probabilities'][target['index']]}
+            self._last_predict = now
         return {
-            'hands': hands, 'handSides': hand_sides, 'state': 'predicted' if self.result is not None else 'collecting',
-            'progress': min(elapsed / WINDOW_SECONDS, 1), 'result': self.result,
+            'hands': hands, 'handSides': hand_sides, 'state': 'predicted' if self._result is not None else 'collecting',
+            'progress': min(elapsed / WINDOW_SECONDS, 1), 'result': self._result,
         }

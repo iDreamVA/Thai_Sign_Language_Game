@@ -3,17 +3,21 @@ from pathlib import Path
 
 import torch
 
-if __package__:
-    from .tsl_preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
-else:
-    from tsl_preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
+from .config import DEFAULT_MODEL_DIR
+from .preprocess import COORDINATE_COLUMNS, INPUT_FEATURES, landmarks_to_tensor, read_landmark_csv
+
+
+def read_model_metadata(model_dir):
+    return json.loads((Path(model_dir) / 'metadata.json').read_text(encoding='utf-8'))
 
 
 class SignPredictor:
-    def __init__(self, model_dir):
+    def __init__(self, model_dir=DEFAULT_MODEL_DIR):
         model_dir = Path(model_dir)
-        self.metadata = json.loads((model_dir / "metadata.json").read_text(encoding="utf-8"))
+        self.metadata = read_model_metadata(model_dir)
+        torch.set_num_threads(min(torch.get_num_threads(), 4))
         self.model = torch.jit.load(str(model_dir / "model.torchscript.pt"), map_location="cpu").eval()
+        self.validate_webcam_model()
 
     @torch.inference_mode()
     def validate_webcam_model(self):

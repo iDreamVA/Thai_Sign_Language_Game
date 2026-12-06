@@ -51,9 +51,12 @@ def finger_geometry(hands, mask, chains):
 
 def main():
     import argparse
+    import sys
     from pathlib import Path
 
-    from tsl_preprocess import read_landmark_csv
+    if not __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from tsl_core.preprocess import read_landmark_csv
 
     parser = argparse.ArgumentParser(description="Inspect estimated finger pose for saved clips")
     parser.add_argument("clips", type=Path, nargs="+")

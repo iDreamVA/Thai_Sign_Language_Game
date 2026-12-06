@@ -1,107 +1,133 @@
 from time import monotonic
-from typing import Dict, Optional
+
 import numpy as np
+
 from .ai_model import SignLanguageModel
 from .curriculum import Category, SignWord
 from .tracker import ProgressTracker
 
 
-class LearningSession:
-    """คลาสควบคุมหน้าเรียน (Learning) ตรวจเกณฑ์ >= 50% และบันทึก IP"""
+class SignSession:
+    """Own the active word and recognition stream for one lesson or quiz."""
+
     def __init__(self, ai_model: SignLanguageModel, progress_tracker: ProgressTracker):
-        self.current_category: Optional[Category] = None
-        self.current_index: int = 0
-        self.ai_model: SignLanguageModel = ai_model
-        self.user_ip: str = ""
-        self.progress_tracker: ProgressTracker = progress_tracker
+        self._model = ai_model
+        self._progress = progress_tracker
+        self._category: Category | None = None
+        self._index = 0
+        self._user_ip = ""
 
+    def start(self, category: Category, user_ip: str) -> None:
+        if self._category is not None:
+            self.close()
+        self._category = category
+        self._index = 0
+        self._user_ip = user_ip
+
+    def close(self) -> None:
+        self._model.reset(self)
+        self._category = None
+
+    @property
+    def current_word(self) -> SignWord | None:
+        return self._category.get_word_by_index(self._index) if self._category is not None else None
+
+    def _advance(self) -> SignWord | None:
+        self._index += 1
+        return self.current_word
+
+    def _recognize(self, frame: np.ndarray, word: SignWord) -> tuple[str, float | None]:
+        recognition = self._model.evaluate(frame, monotonic(), word.word_name, self, self._index)
+        result = recognition['result']
+        return recognition['state'], result['score'] * 100 if result is not None else None
+
+
+class LearningSession(SignSession):
     def start_lesson(self, category: Category, user_ip: str) -> None:
-        self.current_category = category
-        self.current_index = 0
-        self.user_ip = user_ip
+        self.start(category, user_ip)
 
-    def evaluate_practice(self, frame: np.ndarray) -> Dict[str, any]:
-        if not self.current_category or self.is_all_completed():
+    def evaluate_practice(self, frame: np.ndarray) -> dict:
+        word = self.current_word
+        if word is None:
             return {"error": "No active word in learning session"}
 
-        target_word = self.current_category.get_word_by_index(self.current_index)
-        recognition = self.ai_model.evaluate(frame, monotonic(), target_word.word_name, self, self.current_index)
-        result = recognition['result']
-        confidence = result['score'] * 100 if result else 0.0
-        is_pass = target_word.check_pass(confidence)
-
+        state, score = self._recognize(frame, word)
+        confidence = score if score is not None else 0.0
+        is_pass = word.check_pass(confidence)
         if is_pass:
-            self.progress_tracker.save_learned_word(self.user_ip, target_word.word_id)
+            self._progress.save_learned_word(self._user_ip, word.word_id)
 
         return {
-            "wordId": target_word.word_id,
-            "targetWord": target_word.word_name,
-            "confidence": confidence,
-            "state": recognition['state'],
-            "isPass": is_pass
+            "wordId": word.word_id, "targetWord": word.word_name, "confidence": confidence,
+            "state": state, "isPass": is_pass,
         }
 
-    def next_word(self) -> Optional[SignWord]:
-        self.current_index += 1
-        if not self.is_all_completed():
-            return self.current_category.get_word_by_index(self.current_index)
-        return None
+    def next_word(self) -> SignWord | None:
+        return self._advance()
 
     def is_all_completed(self) -> bool:
-        if not self.current_category:
-            return True
-        return self.current_index >= len(self.current_category.get_words())
+        return self.current_word is None
 
 
-class QuizSession:
-    """คลาสควบคุมหน้าทดสอบ (Quiz) แยกผลลัพธ์ 3 กรณี และบันทึก IP รายคำ"""
-    def __init__(self, ai_model: SignLanguageModel, progress_tracker: ProgressTracker):
-        self.current_category: Optional[Category] = None
-        self.current_index: int = 0
-        self.ai_model: SignLanguageModel = ai_model
-        self.user_ip: str = ""
-        self.progress_tracker: ProgressTracker = progress_tracker
-
+class QuizSession(SignSession):
     def start_quiz(self, category: Category, user_ip: str) -> None:
-        self.current_category = category
-        self.current_index = 0
-        self.user_ip = user_ip
+        self.start(category, user_ip)
 
-    def check_answer(self, frame: np.ndarray) -> Dict[str, any]:
-        if not self.current_category or self.is_quiz_finished():
+    def check_answer(self, frame: np.ndarray) -> dict:
+        word = self.current_word
+        if word is None:
             return {"error": "No active question in quiz session"}
 
-        target_word = self.current_category.get_word_by_index(self.current_index)
-        recognition = self.ai_model.evaluate(frame, monotonic(), target_word.word_name, self, self.current_index)
-        result = recognition['result']
-        confidence = result['score'] * 100 if result else 0.0
-
-        if result is None:
-            status = recognition['state'].upper()
+        state, score = self._recognize(frame, word)
+        if score is None:
+            status = state.upper()
             message = 'ยกมือให้อยู่ในกรอบ' if status == 'NOHAND' else 'กำลังดูท่า'
-        elif not target_word.check_pass(confidence):
+        elif not word.check_pass(score):
             status = "LOW_CONFIDENCE"
             message = "กรุณาปรับท่าให้ดีขึ้น"
         else:
             status = "PASSED"
             message = "ถูกต้อง ผ่านเกณฑ์!"
-            self.progress_tracker.save_quizzed_word(self.user_ip, target_word.word_id)
+            self._progress.save_quizzed_word(self._user_ip, word.word_id)
 
         return {
-            "wordId": target_word.word_id,
-            "problem": target_word.word_name,
-            "status": status,
-            "message": message,
-            "confidence": confidence
+            "wordId": word.word_id, "problem": word.word_name, "status": status,
+            "message": message, "confidence": score if score is not None else 0.0,
         }
 
-    def next_question(self) -> Optional[SignWord]:
-        self.current_index += 1
-        if not self.is_quiz_finished():
-            return self.current_category.get_word_by_index(self.current_index)
-        return None
+    def next_question(self) -> SignWord | None:
+        return self._advance()
 
     def is_quiz_finished(self) -> bool:
-        if not self.current_category:
-            return True
-        return self.current_index >= len(self.current_category.get_words())
+        return self.current_word is None
+
+
+class LessonSessions:
+    """Keep learning and quiz sessions separate within one application."""
+
+    def __init__(self, model: SignLanguageModel, progress: ProgressTracker):
+        self._model = model
+        self._progress = progress
+        self._learning: dict[str, LearningSession] = {}
+        self._quizzes: dict[str, QuizSession] = {}
+
+    def start_learning(self, category: Category, user_ip: str) -> LearningSession:
+        return self._start(self._learning, LearningSession, category, user_ip)
+
+    def start_quiz(self, category: Category, user_ip: str) -> QuizSession:
+        return self._start(self._quizzes, QuizSession, category, user_ip)
+
+    def _start(self, sessions, session_type, category, user_ip):
+        previous = sessions.get(user_ip)
+        session = session_type(self._model, self._progress)
+        session.start(category, user_ip)
+        if previous is not None:
+            previous.close()
+        sessions[user_ip] = session
+        return session
+
+    def learning_for(self, user_ip: str) -> LearningSession | None:
+        return self._learning.get(user_ip)
+
+    def quiz_for(self, user_ip: str) -> QuizSession | None:
+        return self._quizzes.get(user_ip)

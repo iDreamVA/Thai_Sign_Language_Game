@@ -1,23 +1,31 @@
 """Verify the live-to-training feature contract without accessing a webcam."""
 
 import csv
+import sys
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from itertools import count
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
 
-from app import APP_DIR
-from camera import CAMERA_TARGET_FPS, FACE_INDICES, MJPG, POSE_INDICES, CapturedFrame, LandmarkTracker, WebcamCapture
-from recognition import LiveRecognitionSession, WordTestSession
-from sign_catalog import SignCatalog
-from tsl_inference import SignPredictor
-from tsl_preprocess import landmarks_to_tensor
-from word_test import WordTest
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from backend.curriculum import Category, SignWord
+from backend.sessions import LessonSessions
+from backend.tracker import ProgressTracker
+from tsl_core.camera import CAMERA_TARGET_FPS, FACE_INDICES, MJPG, POSE_INDICES, CapturedFrame, LandmarkTracker, WebcamCapture
+from tsl_core.inference import SignPredictor
+from tsl_core.preprocess import COORDINATE_COLUMNS, landmarks_to_tensor, read_landmark_csv
+from tsl_core.sign_catalog import SignCatalog
+from webcam_demo import desktop
+from webcam_demo.recognition import LiveRecognitionSession, WordTestSession
+from webcam_demo.word_test import WordTest
 
 
 def landmark_list(count):
@@ -38,8 +46,8 @@ def check_camera():
     device.read.return_value = (True, image)
     detector = Mock()
     detector.process.return_value = landmarks
-    with patch('camera.cv2.VideoCapture', side_effect=[unavailable, device]), \
-            patch('camera.mp.solutions.holistic.Holistic', return_value=detector):
+    with patch('tsl_core.camera.cv2.VideoCapture', side_effect=[unavailable, device]), \
+            patch('tsl_core.camera.mp.solutions.holistic.Holistic', return_value=detector):
         with WebcamCapture(0) as capture:
             frame = capture.read()
             rgb = detector.process.call_args.args[0]
@@ -56,8 +64,8 @@ def check_camera():
     device.release.assert_called_once()
     detector.close.assert_called_once()
     device.reset_mock()
-    with patch('camera.cv2.VideoCapture', return_value=device), \
-            patch('camera.mp.solutions.holistic.Holistic', side_effect=RuntimeError('startup failed')):
+    with patch('tsl_core.camera.cv2.VideoCapture', return_value=device), \
+            patch('tsl_core.camera.mp.solutions.holistic.Holistic', side_effect=RuntimeError('startup failed')):
         try:
             with WebcamCapture(0):
                 raise AssertionError('Capture opened without a detector')
@@ -105,15 +113,15 @@ def check_camera_fps():
             return next(devices)
 
         output = StringIO()
-        with patch('camera.cv2.VideoCapture', side_effect=open_device) as open_camera, \
-                patch('camera.time.perf_counter', side_effect=camera_time), \
-                patch('camera.create_holistic', return_value=holistic), redirect_stderr(output):
+        with patch('tsl_core.camera.cv2.VideoCapture', side_effect=open_device) as open_camera, \
+                patch('tsl_core.camera.time.perf_counter', side_effect=camera_time), \
+                patch('tsl_core.camera.create_holistic', return_value=holistic), redirect_stderr(output):
             with WebcamCapture(0) as capture:
                 device.set.assert_any_call(cv2.CAP_PROP_FOURCC, MJPG)
                 assert open_camera.call_count == (1 if mjpg_fps == 30 else 2)
                 if mjpg_fps == 10:
                     device.release.assert_called_once()
-                with patch('camera.time.perf_counter', side_effect=count(0, 0.5)):
+                with patch('tsl_core.camera.time.perf_counter', side_effect=count(0, 0.5)):
                     for _ in range(11):
                         capture.read()
         expected_camera_fps = 30 if mjpg_fps == 30 else 15
@@ -124,8 +132,8 @@ def check_camera_fps():
     unavailable_mode.read.return_value = (False, None)
     working_mode = Mock()
     working_mode.read.return_value = (True, image)
-    with patch('camera.cv2.VideoCapture', side_effect=[unavailable_mode, working_mode]), \
-            patch('camera.create_holistic', return_value=holistic):
+    with patch('tsl_core.camera.cv2.VideoCapture', side_effect=[unavailable_mode, working_mode]), \
+            patch('tsl_core.camera.create_holistic', return_value=holistic):
         with WebcamCapture(0) as capture:
             assert capture.read().image is image
     unavailable_mode.release.assert_called_once()
@@ -151,7 +159,7 @@ def check_crossing_hands():
     duplicate = SimpleNamespace(multi_hand_landmarks=[hand(0.443, 1)],
                                 multi_handedness=[SimpleNamespace(classification=[SimpleNamespace(label='Right')])])
     image = np.full((16, 16, 3), 140, dtype=np.uint8)
-    with patch('camera.create_holistic') as holistic, patch('camera.mp.solutions.hands.Hands') as detector:
+    with patch('tsl_core.camera.create_holistic') as holistic, patch('tsl_core.camera.mp.solutions.hands.Hands') as detector:
         holistic.return_value.process.side_effect = frames
         detector.return_value.process.return_value = duplicate
         tracker = LandmarkTracker()
@@ -222,6 +230,52 @@ def check_score_only(target, class_count, image, landmarks):
     assert session.view.test_result == '100.0%' and test.complete and test.path is None
 
 
+def check_target_cli(directory, target, predictor, image, landmarks):
+    args = ['desktop', '--target', target['sign_id'], '--window-seconds', '0.5', '--trials', '1',
+            '--results-dir', directory, '--save-landmarks']
+    with patch.object(sys, 'argv', args), patch.object(desktop, 'SignPredictor', return_value=predictor), \
+            patch.object(desktop, 'create_window') as window, redirect_stdout(StringIO()):
+        desktop.main()
+        window.return_value.run.assert_called_once()
+        session = window.call_args.args[3]
+        session.reset(0)
+        session.update(CapturedFrame(image, 1.5, landmarks))
+        session.update(CapturedFrame(image, 2.0, landmarks))
+    [result] = Path(directory).glob('*_word_test.csv')
+    with result.open(encoding='utf-8-sig', newline='') as stream:
+        [row] = list(csv.DictReader(stream))
+    with result.with_name(row['landmark_file']).open(encoding='utf-8-sig', newline='') as stream:
+        header, first, second = csv.reader(stream)
+        assert header == ['t_ms', *COORDINATE_COLUMNS]
+        assert [float(first[0]), float(second[0])] == [0, 500]
+        stream.seek(0)
+        coordinates = CapturedFrame(image, 0, landmarks).coordinates
+        expected = landmarks_to_tensor(np.stack([coordinates, coordinates]), 4, [0, 500])
+        np.testing.assert_allclose(read_landmark_csv(stream, 4), expected)
+
+
+def check_web_sessions(directory, image):
+    first, second = SignWord(1, 'สวัสดี'), SignWord(2, 'ขอบคุณ')
+    category = Category(1, 'greetings', 'ทักทาย', [first, second])
+    path = Path(directory) / 'progress.json'
+    model = Mock()
+    model.evaluate.return_value = {'result': {'score': 0.8}, 'state': 'predicted'}
+    sessions = LessonSessions(model, ProgressTracker(path))
+    learning = sessions.start_learning(category, '127.0.0.1')
+    quiz = sessions.start_quiz(category, '127.0.0.1')
+    assert LessonSessions(model, ProgressTracker(path)).learning_for('127.0.0.1') is None
+    assert learning.evaluate_practice(image)['isPass']
+    assert model.evaluate.call_args.args[3] is learning
+    assert learning.next_word() is second and quiz.current_word is first
+    assert quiz.check_answer(image)['status'] == 'PASSED'
+    assert model.evaluate.call_args.args[3] is quiz
+    assert sessions.start_learning(category, '127.0.0.1').current_word is first
+    model.reset.assert_called_once_with(learning)
+    assert ProgressTracker(path).get_category_progress('127.0.0.1', category) == {
+        'learnedCount': 1, 'quizzedCount': 1, 'totalWords': 2, 'isCompleted': False,
+    }
+
+
 def main():
     result = SimpleNamespace(left_hand_landmarks=landmark_list(21), right_hand_landmarks=None,
                              pose_landmarks=landmark_list(33), face_landmarks=landmark_list(468))
@@ -235,8 +289,7 @@ def main():
     tensor = landmarks_to_tensor(sequence, 48, np.arange(12) * 100)
     assert tensor.shape == (48, 216) and np.isfinite(tensor).all()
     assert not tensor[:, 63:126].any() and not tensor[:, 183:204].any()
-    predictor = SignPredictor(APP_DIR / 'model')
-    predictor.validate_webcam_model()
+    predictor = SignPredictor()
     prediction = predictor.predict_landmarks(sequence, np.arange(12) * 100)
     assert prediction['sign_id'] in {item['sign_id'] for item in predictor.metadata['classes']}
     assert 0 <= prediction['raw_confidence'] <= 1
@@ -260,6 +313,9 @@ def main():
     target = catalog.resolve_target('ขอบคุณ')
     assert target['sign_id'] == 'ขอบคุณ_เปิดมือสองข้าง'
     check_score_only(target, len(predictor.metadata['classes']), image, result)
+    with tempfile.TemporaryDirectory() as directory:
+        check_target_cli(directory, target, predictor, image, result)
+        check_web_sessions(directory, image)
     try:
         catalog.resolve_target('ฉัน')
     except ValueError:
@@ -316,6 +372,8 @@ def main():
     print('PASS: exact landmark order, missing-hand masks, preprocessing, exported model prediction')
     print('PASS: themed model vocabulary, both variants of ฉัน, and the 10-sign limit')
     print('PASS: target resolution, countdown, separate trials, correct/wrong outcomes, CSV and invalid captures')
+    print('PASS: --target --save-landmarks writes a model-readable CSV linked from the trial result')
+    print('PASS: separate web sessions, stream cleanup on restart and progress persistence')
     print('PASS: score-only trials print only the target score from 0.0% to 100.0%')
     print('PASS: shared capture, cleanup on startup failure, and independent live and trial sessions')
     print('PASS: stable hand sides when crossing, no duplicate masks, and throttled failed recovery')

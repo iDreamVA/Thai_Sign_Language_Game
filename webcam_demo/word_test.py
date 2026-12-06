@@ -6,14 +6,20 @@ from pathlib import Path
 
 import numpy as np
 
+from tsl_core.config import GAP_RESET
+from tsl_core.preprocess import COORDINATE_COLUMNS
+
 
 class WordTest:
-    def __init__(self, target, trials, seconds, output_dir, camera_index, threshold):
+    def __init__(self, target, trials, seconds, output_dir, camera_index, threshold, *, save_landmarks=False):
+        if save_landmarks and output_dir is None:
+            raise ValueError('Landmark export requires a results directory')
         self.target = target
         self.trials = trials
         self.seconds = seconds
         self.camera_index = camera_index
         self.threshold = threshold
+        self.save_landmarks = save_landmarks
         self.path = None
         if output_dir is not None:
             self.path = Path(output_dir) / f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_word_test.csv"
@@ -43,7 +49,7 @@ class WordTest:
             return 'idle', 0
         if now < self.starts_at:
             return 'countdown', self.starts_at - now
-        if self.last_frame_at is not None and now - self.last_frame_at > 0.6:
+        if self.last_frame_at is not None and now - self.last_frame_at > GAP_RESET:
             self.starts_at = None
             return 'invalid', 0
         self.last_frame_at = now
@@ -83,7 +89,23 @@ class WordTest:
             'camera': self.camera_index, 'window_seconds': self.seconds,
             'threshold': self.threshold, 'captured_frames': len(self.samples),
         }
-        return self._save_row(row)
+        if not self.save_landmarks:
+            return self._save_row(row)
+
+        path = self.path.with_name(f"{self.path.stem}_{row['trial']}_landmarks.csv")
+        row['landmark_file'] = path.name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        points, timestamps = self.landmark_sequence()
+        stream = path.open('x', encoding='utf-8-sig', newline='')
+        try:
+            with stream:
+                writer = csv.writer(stream)
+                writer.writerow(['t_ms', *COORDINATE_COLUMNS])
+                writer.writerows((stamp, *frame) for stamp, frame in zip(timestamps, points.reshape(len(points), -1)))
+            return self._save_row(row)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
 
     def save_lesson_result(self, score):
         return self._save_row({

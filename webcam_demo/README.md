@@ -4,7 +4,7 @@
 รันใน PowerShell จากโฟลเดอร์นี้
 
 ```powershell
-.\.venv\Scripts\python.exe app.py
+.\.venv\Scripts\python.exe desktop.py
 ```
 
 หรือใช้ `./run.ps1` โปรแกรมจะแสดงภาพเว็บแคม เส้นข้อต่อมือ ชื่อคำภาษาไทย และเปอร์เซ็นต์ความมั่นใจ เริ่มทำนายอัตโนมัติเมื่อเก็บภาพครบประมาณ 2 วินาที แล้วอัปเดตทุกประมาณ 0.3 วินาที กด Space เพื่อล้างช่วงท่าเดิม กด Esc หรือปุ่มปิดกล้องเพื่อออก
@@ -12,10 +12,10 @@
 นั่งให้เห็นใบหน้า ไหล่ และมือทั้งสองข้าง ทำทีละคำให้จบในช่วงประมาณ 2 วินาที ถ้าใช้กล้องอีกตัวหรือทำท่าช้าลง
 
 ```powershell
-.\.venv\Scripts\python.exe app.py --camera 1 --window-seconds 3
+.\.venv\Scripts\python.exe desktop.py --camera 1 --window-seconds 3
 ```
 
-โฟลเดอร์ `model` มี TorchScript ของ Plain LSTM โหมด `geometry_motion` รองรับ 52 คลาส รายชื่อคำดูใน `model/metadata.json` ค่าเริ่มต้นของเดโมใช้ 48 เฟรมและ threshold `0.0` หากต้องการใช้ค่าจากการประเมิน 30 เฟรมและ threshold `0.15` ให้ระบุ `--model-dir ..\bundle\tsl51_plain_lstm_bundle` [รายละเอียดโมเดล](../bundle/README.md)
+ค่าเริ่มต้นใช้โมเดล Finger Geometry ใน `..\bundle\tsl51_finger_geometry_bundle` จำนวน 52 คลาส อินพุต 30 เฟรม และเกณฑ์ความมั่นใจ `0.23` ใช้ `--model-dir .\model` เพื่อโหลด Plain LSTM ของเดโมเดิม หรือ `--model-dir ..\bundle\tsl51_plain_lstm_bundle` เพื่อใช้ค่า Plain LSTM จากการประเมิน [รายละเอียดโมเดล](../bundle/README.md)
 
 ## หมวดคำศัพท์
 
@@ -100,7 +100,7 @@
 ถ้าต้องการซ้อมคำเดียวและดูเปอร์เซ็นต์ต่อรอบ ให้ใช้คำสั่งนี้จากโฟลเดอร์ `webcam_demo`
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 app.py --target "ขอบคุณ" --score-only
+.\run.ps1 --target "ขอบคุณ" --score-only
 ```
 
 คลิกหน้าต่างกล้องแล้วกด Space เตรียมตัว 1.5 วินาที จากนั้นทำท่าหนึ่งครั้งในช่วง 2 วินาที เทอร์มินัลจะแสดงคะแนนที่โมเดลให้คำว่า “ขอบคุณ” เช่น `82.4%` เมื่อได้ภาพครบ กด Space เพื่อซ้อมอีกรอบ หรือ Esc เพื่อปิด คะแนนนี้ใช้ดูว่าโมเดลเชื่อว่าท่าที่เห็นเป็นคำเป้าหมายแค่ไหน การให้คะแนนความถูกต้องของรูปท่าต้องใช้เกณฑ์เพิ่ม โหมดนี้แสดงผลโดยไม่สร้าง CSV
@@ -108,21 +108,21 @@
 เปิด Terminal ใหม่ใน VS Code แล้วรันคำสั่งต่อไปนี้ หากเริ่มจากโฟลเดอร์โปรเจกต์หลัก ให้พิมพ์ `cd webcam_demo` ก่อน
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 app.py --target "ขอบคุณ" --trials 10
+.\run.ps1 --target "ขอบคุณ" --trials 10
 ```
 
 กล้องจะแสดงคำเป้าหมาย กด Space หรือปุ่มเริ่มรอบ จากนั้นเตรียมตัว 1.5 วินาทีและทำท่าหนึ่งครั้งในช่วงเก็บภาพ 2 วินาที โปรแกรมจะทำนายหนึ่งครั้ง บอกชื่อท่าที่เลือก เปอร์เซ็นต์ความมั่นใจ คะแนนของคำเป้าหมาย และผลตรงหรือไม่ตรง กด Space เพื่อทำรอบถัดไปจนครบ 10 รอบ ปิดหน้าต่างก่อนเปลี่ยนคำ
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 app.py --target "สวัสดี" --trials 10
-.\.venv\Scripts\python.exe -X utf8 app.py --target "สบายดี" --trials 10
-.\.venv\Scripts\python.exe -X utf8 app.py --list-words
+.\run.ps1 --target "สวัสดี" --trials 10
+.\run.ps1 --target "สบายดี" --trials 10
+.\run.ps1 --list-words
 ```
 
 ให้รันทีละคำสั่ง ถ้าคำไทยหนึ่งคำมีหลายรูปท่า เช่น ฉัน ให้ระบุ sign_id เต็ม
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 app.py --target "ฉัน_var_1" --trials 10
+.\run.ps1 --target "ฉัน_var_1" --trials 10
 ```
 
 โมเดลจำแนกครบ 52 คลาสแล้วเทียบผลกับ sign_id ของคำเป้าหมาย ผลแต่ละรอบถูกบันทึกใน `sessions/*_word_test.csv` รวมคะแนนคำเป้าหมาย จำนวนเฟรม และผลตรงคำ ค่าความมั่นใจสูงยังเกิดขึ้นเมื่อทายผิดได้ คำเป้าหมายเป็นป้ายกำกับที่ผู้ทดสอบระบุ จึงควรให้ผู้ใช้ภาษามือช่วยตรวจว่าท่าที่ทำตรงกับรูปท่าในชุดข้อมูลด้วย
@@ -148,7 +148,7 @@
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py --self-check
+.\run.ps1 --self-check
 ```
 
 หากใช้ `uv` สามารถติดตั้ง Python และแพ็กเกจแยกในโฟลเดอร์นี้ได้

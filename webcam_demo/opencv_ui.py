@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from webcam_app import WebcamApp
+from .webcam_app import WebcamApp
 
 
 class OpenCVWebcamApp(WebcamApp):

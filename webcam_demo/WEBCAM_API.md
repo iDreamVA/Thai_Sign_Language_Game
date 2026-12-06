@@ -1,6 +1,6 @@
 # Webcam Demo API
 
-คู่มือนี้สำหรับเดโมแยกที่ใช้โมเดลใน `webcam_demo/model` เบราว์เซอร์ส่งภาพ JPEG ให้เดโมจับจุดด้วย MediaPipe แล้วคืนผล TorchScript เป็น JSON สำหรับหน้าเรียนและแบบทดสอบใน Docker ให้ใช้ [คู่มือเว็บ](../web/README.md)
+เบราว์เซอร์ส่งภาพ JPEG ให้เดโมจับจุดและทำนายด้วย `tsl_core/` แล้วคืนผล TorchScript เป็น JSON ค่าเริ่มต้นใช้โมเดล Finger Geometry ใน `bundle/tsl51_finger_geometry_bundle` เช่นเดียวกับ [เว็บเรียนและสอบ](../web/README.md)
 
 ## เปิดใช้งาน
 
@@ -8,12 +8,14 @@
 
 ```powershell
 uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\webcam_demo\requirements-api.txt
-.\webcam_demo\.venv\Scripts\python.exe -m uvicorn webcam_api:app --app-dir webcam_demo --host 127.0.0.1 --port 8000
+.\webcam_demo\.venv\Scripts\python.exe -m webcam_demo.webcam_api
 ```
 
-เปิด [หน้าทดลองเว็บแคม](http://localhost:8000/) แล้วกด **เปิดกล้อง** เพื่อดูเส้นข้อต่อมือจาก MediaPipe เลือกคำเป้าหมาย แล้วกด **เริ่มรอบทดสอบ** หรือ `Space` โปรแกรมให้เตรียมตัว 1.5 วินาที ตามด้วยช่วงทำท่า 2 วินาที พร้อมแสดงเวลาที่เหลือ จากนั้นจะแสดงคำทำนาย ความมั่นใจ และคะแนนคำเป้าหมาย กด `Esc` เพื่อปิดกล้อง
+เปิด [หน้าทดลองเว็บแคม](http://127.0.0.1:8001/) แล้วกด **เปิดกล้อง** เพื่อดูเส้นข้อต่อมือจาก MediaPipe เลือกคำเป้าหมาย แล้วกด **เริ่มรอบทดสอบ** หรือ `Space` โปรแกรมให้เตรียมตัว 1.5 วินาที ตามด้วยช่วงทำท่า 2 วินาที พร้อมแสดงเวลาที่เหลือ จากนั้นจะแสดงคำทำนาย ความมั่นใจ และคะแนนคำเป้าหมาย กด `Esc` เพื่อปิดกล้อง
 
-กด **ข้อมูลที่ส่งและผลจาก API** เพื่อดูโครงสร้าง request และ JSON ที่ API ส่งกลับ ดู schema ของ HTTP ได้ที่ [Swagger UI](http://localhost:8000/docs) หรือ [OpenAPI JSON](http://localhost:8000/openapi.json) ตัวอย่างอยู่ใน [webcam_client.html](webcam_client.html)
+กด **ข้อมูลที่ส่งและผลจาก API** เพื่อดูโครงสร้าง request และ JSON ที่ API ส่งกลับ ดู schema ของ HTTP ได้ที่ [Swagger UI](http://127.0.0.1:8001/docs) หรือ [OpenAPI JSON](http://127.0.0.1:8001/openapi.json) ตัวอย่างอยู่ใน [webcam_client.html](webcam_client.html)
+
+ระบุ `--model-dir .\webcam_demo\model` เพื่อใช้ Plain LSTM ของเดโมเดิม หรือใช้ `--port` เพื่อเลือกพอร์ต
 
 ปิดเดโมด้วย `Ctrl+C`
 

@@ -5,7 +5,7 @@ from tkinter import messagebox, ttk
 
 from PIL import ImageTk
 
-from webcam_app import WebcamApp
+from .webcam_app import WebcamApp
 
 
 class TkWebcamApp(WebcamApp):

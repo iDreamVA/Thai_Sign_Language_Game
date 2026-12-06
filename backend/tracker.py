@@ -1,46 +1,40 @@
 import json
-import os
-from typing import List, Dict
+from pathlib import Path
 
 
 class ProgressTracker:
     """คลาสจัดการบันทึกและตรวจสอบความคืบหน้ารายคำศัพท์แยกตาม IP Address"""
-    def __init__(self, storage_path: str = "progress.json"):
-        self.storage_path: str = storage_path
-        self.progress_data: Dict[str, Dict[str, List[int]]] = self._load_data()
+    def __init__(self, storage_path: str | Path = "progress.json"):
+        self._storage_path = Path(storage_path)
+        self._progress = self._load_data()
 
-    def _load_data(self) -> Dict[str, Dict[str, List[int]]]:
-        if os.path.exists(self.storage_path):
-            with open(self.storage_path, "r", encoding="utf-8") as f:
-                saved = f.read()
-                return json.loads(saved) if saved.strip() else {}
-        return {}
+    def _load_data(self) -> dict[str, dict[str, list[int]]]:
+        try:
+            saved = self._storage_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return {}
+        return json.loads(saved) if saved.strip() else {}
 
-    def _save_to_file(self) -> None:
-        with open(self.storage_path, "w", encoding="utf-8") as f:
-            json.dump(self.progress_data, f, ensure_ascii=False, indent=2)
-
-    def _ensure_ip(self, ip_address: str) -> None:
-        if ip_address not in self.progress_data:
-            self.progress_data[ip_address] = {"learned": [], "quizzed": []}
+    def _save_word(self, ip_address: str, word_id: int, activity: str) -> None:
+        progress = self._progress.get(ip_address, {"learned": [], "quizzed": []})
+        if word_id in progress[activity]:
+            return
+        updated = {**progress, activity: [*progress[activity], word_id]}
+        next_progress = {**self._progress, ip_address: updated}
+        self._storage_path.write_text(json.dumps(next_progress, ensure_ascii=False, indent=2), encoding="utf-8")
+        self._progress = next_progress
 
     def save_learned_word(self, ip_address: str, word_id: int) -> None:
-        self._ensure_ip(ip_address)
-        if word_id not in self.progress_data[ip_address]["learned"]:
-            self.progress_data[ip_address]["learned"].append(word_id)
-            self._save_to_file()
+        self._save_word(ip_address, word_id, "learned")
 
     def save_quizzed_word(self, ip_address: str, word_id: int) -> None:
-        self._ensure_ip(ip_address)
-        if word_id not in self.progress_data[ip_address]["quizzed"]:
-            self.progress_data[ip_address]["quizzed"].append(word_id)
-            self._save_to_file()
+        self._save_word(ip_address, word_id, "quizzed")
 
-    def get_category_progress(self, ip_address: str, category) -> Dict[str, any]:
-        self._ensure_ip(ip_address)
+    def get_category_progress(self, ip_address: str, category) -> dict:
+        progress = self._progress.get(ip_address, {"learned": [], "quizzed": []})
         word_ids = [w.word_id for w in category.get_words()]
-        learned_count = sum(1 for wid in word_ids if wid in self.progress_data[ip_address]["learned"])
-        quizzed_count = sum(1 for wid in word_ids if wid in self.progress_data[ip_address]["quizzed"])
+        learned_count = sum(1 for wid in word_ids if wid in progress["learned"])
+        quizzed_count = sum(1 for wid in word_ids if wid in progress["quizzed"])
         total = len(word_ids)
 
         return {

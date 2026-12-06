@@ -3,7 +3,9 @@
 import base64
 import json
 import re
+import sys
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -12,9 +14,11 @@ from PIL import Image
 from websockets.exceptions import ConnectionClosedError
 from websockets.sync.client import connect
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-BASE_URL = "http://127.0.0.1:8000"
-PREVIEW_URL = "ws://127.0.0.1:8000/api/v1/preview"
+BASE_URL = "http://127.0.0.1:8001"
+PREVIEW_URL = "ws://127.0.0.1:8001/api/v1/preview"
 
 
 def call(path, payload=None):
@@ -52,7 +56,9 @@ def check_preview():
 
 def check_hand_overlay():
     from mediapipe.framework.formats.landmark_pb2 import NormalizedLandmark, NormalizedLandmarkList
-    from webcam_api import render_preview
+
+    from tsl_core.camera import CapturedFrame
+    from webcam_demo.webcam_api import render_preview
 
     hand = NormalizedLandmarkList(landmark=[
         NormalizedLandmark(x=0.15 + index * 0.01, y=0.3 + (index % 5) * 0.07)
@@ -63,10 +69,10 @@ def check_hand_overlay():
         for index in range(33)
     ])
     landmarks = SimpleNamespace(left_hand_landmarks=hand, right_hand_landmarks=None, pose_landmarks=pose)
-    detector = SimpleNamespace(process=lambda _: landmarks)
+    tracker = SimpleNamespace(process=lambda image, timestamp: (CapturedFrame(image, timestamp, landmarks), False))
     buffer = BytesIO()
     Image.new("RGB", (180, 120)).save(buffer, format="JPEG")
-    with Image.open(BytesIO(render_preview(detector, buffer.getvalue()))) as preview:
+    with Image.open(BytesIO(render_preview(tracker, buffer.getvalue()))) as preview:
         assert preview.crop((0, 0, 90, 120)).getbbox() is None
         right_half = preview.crop((90, 0, 180, 120))
         green_pixels = sum(green > 120 and green > red + 50 and green > blue + 50

@@ -1,5 +1,1 @@
-mediapipe==0.10.21
-numpy==1.26.4
-opencv-contrib-python==4.11.0.86
-Pillow==11.3.0
-torch==2.7.1
+-r ../requirements-ai.txt

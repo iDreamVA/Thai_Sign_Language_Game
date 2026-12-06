@@ -1,17 +1,17 @@
-import { PASS, store, progress, catById, nextCat } from '../state.js';
+import { vocabulary, progress, QuizAttempt } from '../state.js';
 import { view, $, esc, pct, I, viewfinder, openModal } from '../ui.js';
-import { Camera, requireCamera, readResult, setViewfinder } from '../camera.js';
+import { Camera, readResult, setViewfinder } from '../camera.js';
 import { renderQuizList } from './lists.js';
 
 /* ================= แบบทดสอบ ================= */
 export function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 export function renderQuiz(catId) {
-  const cat = catById(catId);
+  const cat = vocabulary.find(catId);
   if (!cat) return renderQuizList();
   const words = shuffle(cat.words.map((w) => w.word));
-  const n = words.length;
-  const results = [];
-  let q = 0, locked = false;
+  const attempt = new QuizAttempt(words);
+  const n = attempt.total;
+  const { passScore } = vocabulary;
 
   view.innerHTML = `
   <section class="learn qz wrap">
@@ -33,52 +33,50 @@ export function renderQuiz(catId) {
     <div class="card result idle" id="qstatus">
       <div class="meter">
         <div class="st" id="st">ยังไม่เริ่ม</div>
-        <div class="track idle" id="track"><i style="width:0"></i><b style="left:${pct(PASS)}%"></b></div>
+        <div class="track idle" id="track"><i style="width:0"></i><b style="left:${pct(passScore)}%"></b></div>
         <div class="hint" id="hint">เปิดกล้องแล้วทำท่าจากที่จำได้</div>
       </div>
-      <div class="score"><div class="pct" id="pct">0<small>%</small></div><div class="lbl">ผ่านที่ ${pct(PASS)}%</div></div>
+      <div class="score"><div class="pct" id="pct">0<small>%</small></div><div class="lbl">ผ่านที่ ${pct(passScore)}%</div></div>
       <div class="acts"><button class="btn s" id="skip">ข้ามข้อนี้</button></div>
     </div>
   </section>`;
 
   const question = $('#qword');
   const show = () => {
-    locked = false;
-    $('#qnum').textContent = `ข้อ ${q + 1} จาก ${n}`;
-    question.textContent = words[q];
+    $('#qnum').textContent = `ข้อ ${attempt.index + 1} จาก ${n}`;
+    question.textContent = attempt.word;
     $('#qans').textContent = ''; $('#qans').className = 'qans';
-    view.querySelectorAll('#seg i').forEach((el, i) => { el.className = i < q ? (results[i] ? 'done' : 'miss') : i === q ? 'cur' : ''; });
-    $('#st').className = 'st'; $('#st').textContent = Camera.stream ? 'กำลังดูท่า…' : 'ยังไม่เริ่ม';
+    view.querySelectorAll('#seg i').forEach((el, i) => {
+      el.className = i < attempt.index ? (attempt.isCorrect(i) ? 'done' : 'miss') : i === attempt.index ? 'cur' : '';
+    });
+    $('#st').className = 'st'; $('#st').textContent = Camera.isOpen ? 'กำลังดูท่า…' : 'ยังไม่เริ่ม';
     $('#hint').textContent = 'ทำท่าให้ครบในราว 2 วินาที';
     $('#cap').textContent = '';
     setViewfinder(null);
     $('#qstatus').className = 'card result idle';
     Fx.number($('#pct'), 0, { ms: 0 });
     $('#track').className = 'track idle'; $('#track i').style.width = '0';
-    Camera.setTarget(words[q]);
+    Camera.setTarget(attempt.word);
   };
   const answer = (ok) => {
-    if (locked) return;
-    locked = true;
-    results[q] = ok;
+    if (!attempt.answer(ok)) return;
     $('#qans').innerHTML = ok ? '<b>ถูกต้อง</b>' : '<b>ข้ามข้อนี้</b>'; $('#qans').className = `qans show ${ok ? 'ok' : 'miss'}`;
     if (ok) {
       $('#st').className = 'st ok'; $('#st').textContent = 'ถูกต้อง';
-      $('#hint').textContent = q < n - 1 ? 'ไปข้อต่อไป…' : 'ครบทุกข้อแล้ว';
+      $('#hint').textContent = attempt.index < n - 1 ? 'ไปข้อต่อไป…' : 'ครบทุกข้อแล้ว';
     }
-    setTimeout(() => { if (!view.contains(question)) return; q++; q < n ? show() : finish(); }, ok ? 1400 : 1100);
+    setTimeout(() => {
+      if (!view.contains(question)) return;
+      if (attempt.advance()) show();
+      else finish();
+    }, ok ? 1400 : 1100);
   };
   const finish = () => {
     Camera.stop();
-    const correct = results.filter(Boolean).length;
-    const score = correct / n;
-    const passed = score >= PASS;
-    const prev = progress.quiz[cat.id] || {};
-    // หมวดที่เคยผ่านแล้ว ทำซ้ำได้คะแนนน้อยกว่าเดิม ให้เก็บผลเดิมไว้ ไม่งั้นการ์ดจะขึ้น "ผ่านแล้ว" คู่กับ "ถูก 0 จาก n ข้อ"
-    if (!(prev.passed && score < prev.last)) progress.quiz[cat.id] = { last: score, correct, total: n, passed: prev.passed || passed };
-    store.save(progress);
-    view.querySelectorAll('#seg i').forEach((el, i) => { el.className = results[i] ? 'done' : 'miss'; });
-    const nxt = nextCat(cat.id);
+    const correct = attempt.correct;
+    const { score, passed } = progress.recordQuiz(cat, correct, n, passScore);
+    view.querySelectorAll('#seg i').forEach((el, i) => { el.className = attempt.isCorrect(i) ? 'done' : 'miss'; });
+    const nxt = vocabulary.next(cat.id);
     if (passed) {
       openModal({
         icon: I.check, title: `ผ่านหมวด${cat.title}แล้ว`, celebrate: correct === n, // พลุเฉพาะตอนทำถูกครบทุกข้อ ไม่ได้กดข้าม
@@ -90,7 +88,7 @@ export function renderQuiz(catId) {
     } else {
       openModal({
         icon: I.retry, title: `ยังไม่ผ่านหมวด${cat.title}`,
-        text: `ได้ ${pct(score)}% (ถูก ${correct} จาก ${n} ข้อ) ต้องได้ ${pct(PASS)}% ขึ้นไปถึงจะผ่าน ลองทบทวนแล้วทำใหม่`,
+        text: `ได้ ${pct(score)}% (ถูก ${correct} จาก ${n} ข้อ) ต้องได้ ${pct(passScore)}% ขึ้นไปถึงจะผ่าน ลองทบทวนแล้วทำใหม่`,
         actions: [{ label: 'ทบทวนก่อน', onClick: () => { location.hash = `#/learn/${cat.id}/0`; } },
           { label: 'ทำอีกครั้ง', primary: true, onClick: () => renderQuiz(cat.id) }],
       });
@@ -99,11 +97,11 @@ export function renderQuiz(catId) {
   $('#skip').onclick = () => answer(false);
   show();
 
-  requireCamera($('#cam'), (data) => {
-    if (locked) return;
+  Camera.require($('#cam'), (data) => {
+    if (attempt.locked) return;
     const r = readResult(data, true);
     const s = r.score ?? 0;
-    Camera.color = r.cls === 'near' ? '#E8875B' : '#F2B84B';
+    Camera.setOverlayColor(r.cls === 'near' ? '#E8875B' : '#F2B84B');
     setViewfinder(data, r.cls);
     $('#cap').textContent = r.cap;
     $('#st').className = `st ${r.cls}`; $('#st').textContent = r.label;
@@ -111,6 +109,6 @@ export function renderQuiz(catId) {
     $('#qstatus').className = `card result ${r.cls}`;
     Fx.number($('#pct'), pct(s));
     $('#track').className = `track ${r.cls}`; $('#track i').style.width = `${s * 100}%`;
-    if (s >= PASS) answer(true);
+    if (s >= passScore) answer(true);
   });
 }

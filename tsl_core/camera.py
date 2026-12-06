@@ -1,4 +1,4 @@
-"""Capture and display MediaPipe landmarks from the webcam."""
+"""Capture and display MediaPipe landmarks from camera frames."""
 
 import math
 import sys

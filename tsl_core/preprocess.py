@@ -1,3 +1,5 @@
+"""Prepare TSL-51 landmark sequences for inference."""
+
 import csv
 
 import numpy as np

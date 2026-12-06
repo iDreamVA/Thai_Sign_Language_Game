@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from tsl_preprocess import INPUT_FEATURES, landmarks_to_tensor
+from tsl_core.preprocess import INPUT_FEATURES, landmarks_to_tensor
 
 
 class InsufficientTracking(ValueError):

@@ -14,8 +14,9 @@ if __name__ == '__main__':
     parser.add_argument('--model-dir', type=Path)
     args = parser.parse_args()
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from app import app
+    if not __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from web.learning_api import app
 
     if args.model_dir is not None:
         app.state.model_dir = args.model_dir
