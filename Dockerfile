@@ -13,7 +13,7 @@ RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.or
     && python -m pip check
 
 COPY app.py ./
-COPY --chown=10001:10001 progress.json ./
+RUN mkdir -p /app/data && chown -R 10001:10001 /app/data
 COPY backend/ ./backend/
 COPY tsl_core/ ./tsl_core/
 COPY web/*.py ./web/
