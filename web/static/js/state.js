@@ -1,4 +1,4 @@
-/* ข้อมูลคำศัพท์และความคืบหน้าของผู้เรียน */
+/* ข้อมูลคำศัพท์และความคืบหน้าของผู้เรียน (ซิงก์กับ ProgressTracker ฝั่ง Backend) */
 
 class Vocabulary {
   #categories = [];
@@ -15,10 +15,12 @@ class Vocabulary {
     this.#ready = true;
   }
 
-  find(id) { return this.#categories.find((category) => category.id === id); }
+  find(id) {
+    return this.#categories.find((category) => category.id === String(id) || category.categoryId === Number(id));
+  }
 
   next(id) {
-    const index = this.#categories.findIndex((category) => category.id === id);
+    const index = this.#categories.findIndex((category) => category.id === String(id) || category.categoryId === Number(id));
     return this.#categories[index + 1] || null;
   }
 
@@ -29,15 +31,46 @@ class Vocabulary {
 
 class LearningProgress {
   #key = 'tsl-progress-v2';
-  #data;
+  #data = { learned: {}, quiz: {} };
 
   constructor() {
     let saved;
     try { saved = JSON.parse(localStorage.getItem(this.#key)); } catch {}
-    this.#data = { learned: {}, quiz: {}, ...saved };
+    if (saved) this.#data = { learned: {}, quiz: {}, ...saved };
   }
 
-  #save() { localStorage.setItem(this.#key, JSON.stringify(this.#data)); }
+  #save() {
+    localStorage.setItem(this.#key, JSON.stringify(this.#data));
+  }
+
+  // ซิงก์สถานะความคืบหน้าจาก ProgressTracker (IP-based)
+  syncFromBackend(categories) {
+    for (const cat of categories) {
+      if (!cat.progress) continue;
+      const { learnedCount, quizzedCount, totalWords, isCompleted } = cat.progress;
+
+      // อัปเดตรายการคำที่เรียนแล้วตามจำนวนที่บันทึกใน backend
+      const existingLearned = this.#data.learned[cat.id] || [];
+      if (learnedCount === 0) {
+        this.#data.learned[cat.id] = [];
+      } else if (existingLearned.length !== learnedCount) {
+        this.#data.learned[cat.id] = cat.words.slice(0, learnedCount).map((w) => w.word);
+      }
+
+      // อัปเดตสถานะการสอบของหมวด
+      if (quizzedCount > 0 || isCompleted) {
+        const score = totalWords > 0 ? quizzedCount / totalWords : 0;
+        const prev = this.#data.quiz[cat.id];
+        this.#data.quiz[cat.id] = {
+          last: Math.max(score, prev?.last || 0),
+          correct: Math.max(quizzedCount, prev?.correct || 0),
+          total: totalWords,
+          passed: Boolean(isCompleted || prev?.passed),
+        };
+      }
+    }
+    this.#save();
+  }
 
   replace({ learned, quiz }) {
     this.#data = { learned, quiz };
@@ -47,7 +80,8 @@ class LearningProgress {
   clear() { this.replace({ learned: {}, quiz: {} }); }
 
   markLearned(categoryId, word) {
-    const list = this.#data.learned[categoryId] || (this.#data.learned[categoryId] = []);
+    const id = String(categoryId);
+    const list = this.#data.learned[id] || (this.#data.learned[id] = []);
     if (!list.includes(word)) {
       list.push(word);
       this.#save();
@@ -55,7 +89,7 @@ class LearningProgress {
   }
 
   isLearned(categoryId, word) {
-    return (this.#data.learned[categoryId] || []).includes(word);
+    return (this.#data.learned[String(categoryId)] || []).includes(word);
   }
 
   learnedCount(category) {
@@ -67,7 +101,7 @@ class LearningProgress {
     return index < 0 ? 0 : index;
   }
 
-  quizOf(category) { return this.#data.quiz[category.id] || null; }
+  quizOf(category) { return this.#data.quiz[String(category.id)] || null; }
 
   quizState(category) {
     const quiz = this.quizOf(category);
@@ -76,11 +110,12 @@ class LearningProgress {
   }
 
   recordQuiz(category, correct, total, passScore) {
+    const id = String(category.id);
     const score = correct / total;
     const passed = score >= passScore;
     const previous = this.quizOf(category);
     if (!(previous?.passed && score < previous.last)) {
-      this.#data.quiz[category.id] = { last: score, correct, total, passed: Boolean(previous?.passed || passed) };
+      this.#data.quiz[id] = { last: score, correct, total, passed: Boolean(previous?.passed || passed) };
     }
     this.#save();
     return { score, passed };

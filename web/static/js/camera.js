@@ -1,5 +1,5 @@
-/* กล้อง การส่งภาพไปทำนาย การวาดจุดมือ และการแปลผล */
-import { sendFrame } from './api.js';
+/* กล้อง การส่งภาพไปทำนายผ่าน LearningSession / QuizSession การวาดจุดมือ และการแปลผล */
+import { evaluateLearningFrame, checkQuizFrame } from './api.js';
 import { vocabulary } from './state.js';
 import { $, esc, I, toast, sleep } from './ui.js';
 
@@ -12,7 +12,6 @@ export function drawHands(canvas, hands, color, videoAspect) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
   if (!hands || !hands.length) return;
-  // วิดีโอแสดงแบบ object-fit: cover จึงต้องแปลงพิกัดภาพเต็มให้ตรงกับส่วนที่เห็น
   const va = videoAspect || w / h;
   const sw = Math.max(w, h * va), sh = Math.max(h, w / va);
   const ox = (w - sw) / 2, oy = (h - sh) / 2;
@@ -44,12 +43,12 @@ function nextVideoFrame(video, signal) {
 
 /* ================= กล้องและการทำนาย ================= */
 class CameraController {
-  #sid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
   #stream = null;
   #opening = null;
   #video = null;
   #overlay = null;
   #target = null;
+  #mode = 'learn'; // 'learn' | 'quiz'
   #onResult = null;
   #controller = null;
   #epoch = 0;
@@ -59,6 +58,8 @@ class CameraController {
   get isOpen() { return this.#stream !== null; }
 
   setOverlayColor(color) { this.#color = color; }
+
+  setMode(mode) { this.#mode = mode; }
 
   async #start() {
     if (this.#stream) return true;
@@ -86,19 +87,19 @@ class CameraController {
       return false;
     }
   }
+
   stop() {
     this.detach();
     this.#opening = null;
     if (this.#stream) { this.#stream.getTracks().forEach((t) => t.stop()); this.#stream = null; }
   }
-  // ใส่ภาพกล้องลงในกล่อง .media แล้วเริ่มส่งภาพไปทำนาย
+
   #attach(box, onResult) {
     const wrap = document.createElement('div');
     wrap.className = 'fill';
     wrap.classList.toggle('mirror', this.#mirrored());
     wrap.innerHTML = '<video autoplay playsinline muted></video><canvas></canvas>';
     box.prepend(wrap);
-    // ปุ่มกลับภาพซ้ายขวา (จำค่าไว้ในเครื่อง) กลับแค่ภาพที่เห็น ภาพที่ส่งไปทำนายไม่เปลี่ยน
     box.querySelector('.flip')?.remove();
     const flip = document.createElement('button');
     flip.className = 'flip'; flip.type = 'button';
@@ -117,9 +118,11 @@ class CameraController {
     this.#onResult = onResult;
     this.#loop();
   }
-  #mirrored() { return localStorage.getItem('tsl-mirror') !== '0'; } // ค่าเริ่มต้น: กลับภาพเหมือนส่องกระจก
+
+  #mirrored() { return localStorage.getItem('tsl-mirror') !== '0'; }
+
   detach() { this.#controller?.abort(); this.#onResult = null; this.#video = null; this.#overlay = null; }
-  // เปลี่ยนคำ: นับรอบใหม่ (epoch) ผลของภาพที่ส่งไปก่อนเปลี่ยนคำจะถูกทิ้ง
+
   setTarget(word) {
     this.#target = word;
     this.#epoch++;
@@ -133,10 +136,10 @@ class CameraController {
     const capture = grab.getContext('2d');
     const marks = new Map();
     let failures = 0, lastFrame = -1, lastUi, paintId = 0;
+
     const paint = (now) => {
       for (const [side, mark] of marks) {
         if (now - mark.seen > 140 || mark.epoch !== this.#epoch) { marks.delete(side); continue; }
-        // Follow large movements quickly while smoothing small landmark jitter.
         const shift = Math.hypot(mark.points[0][0] - mark.aim[0][0], mark.points[0][1] - mark.aim[0][1]);
         const alpha = shift > 0.045 ? 0.85 : 0.52;
         mark.points = mark.points.map(([x, y], i) => [
@@ -147,6 +150,7 @@ class CameraController {
       paintId = marks.size ? requestAnimationFrame(paint) : 0;
     };
     signal.addEventListener('abort', () => cancelAnimationFrame(paintId), { once: true });
+
     while (!signal.aborted) {
       const w = v.videoWidth, h = v.videoHeight;
       if (!w || v.readyState < 2 || v.currentTime === lastFrame) { await nextVideoFrame(v, signal); continue; }
@@ -155,19 +159,28 @@ class CameraController {
       const width = Math.round(w * scale), height = Math.round(h * scale);
       if (grab.width !== width || grab.height !== height) { grab.width = width; grab.height = height; }
       capture.drawImage(v, 0, 0, width, height);
-      const t = performance.now(), epoch = this.#epoch, target = this.#target;
-      const blob = await new Promise((ok) => grab.toBlob(ok, 'image/jpeg', 0.75));
-      if (!blob || signal.aborted || epoch !== this.#epoch) continue;
+
+      const epoch = this.#epoch, target = this.#target;
+      const base64Frame = grab.toDataURL('image/jpeg', 0.75);
+      if (!base64Frame || signal.aborted || epoch !== this.#epoch) continue;
+
       try {
-        const q = new URLSearchParams({ sid: this.#sid, t, e: epoch, target });
-        const data = await sendFrame(q, blob, signal);
+        // ยิงเข้า LearningSession หรือ QuizSession ตามโหมดปัจจุบัน
+        const data = this.#mode === 'quiz'
+          ? await checkQuizFrame(base64Frame, signal)
+          : await evaluateLearningFrame(base64Frame, signal);
+
         if (signal.aborted) break;
         failures = 0;
-        if (epoch !== this.#epoch || (data.result && data.result.target !== target)) continue;
-        const ui = `${epoch}:${data.state}:${data.hands.length > 0}:${data.result?.score}`;
+        const returnedWord = data.targetWord || data.problem;
+        if (epoch !== this.#epoch || (returnedWord && returnedWord !== target)) continue;
+
+        const hands = data.hands || [];
+        const ui = `${epoch}:${data.state}:${hands.length > 0}:${data.confidence}:${data.status}`;
         if (ui !== lastUi) { this.#onResult?.(data); lastUi = ui; }
+
         const seen = performance.now();
-        data.hands.forEach((aim, i) => {
+        hands.forEach((aim, i) => {
           const side = data.handSides?.[i] ?? i;
           const previous = marks.get(side);
           const points = previous?.epoch === epoch ? previous.points : aim;
@@ -182,7 +195,6 @@ class CameraController {
     }
   }
 
-  // ขอเปิดกล้อง: ถ้าเคยอนุญาตแล้วเปิดเลย ถ้ายังให้ถามก่อนตามดีไซน์
   require(box, onResult) {
     const begin = async () => {
       showCameraMsg(box, 'กำลังเปิดกล้อง…', 'ถ้าเบราว์เซอร์ถาม ให้กด "อนุญาต"', null);
@@ -197,7 +209,6 @@ class CameraController {
       }
       box.querySelectorAll('.media-msg').forEach((n) => n.remove());
       this.#attach(box, onResult);
-      // ภาพไม่ขึ้นภายใน 5 วินาที ให้บอกและลองใหม่ได้
       const video = this.#video;
       setTimeout(() => {
         if (box.isConnected && this.#video === video && video && video.readyState < 2) {
@@ -206,9 +217,7 @@ class CameraController {
         }
       }, 5000);
     };
-    // เปิดกล้องอยู่แล้ว หรือเคยอนุญาตแล้ว ก็เปิดต่อเลย ไม่ต้องถามซ้ำ
     if (this.#stream || this.#opening || localStorage.getItem('tsl-camera-ok')) { begin(); return; }
-    // ยังไม่เคยอนุญาต: แสดงปุ่มในกรอบกล้อง กดแล้วเปิดกล้องทันที (เบราว์เซอร์จะถามสิทธิ์เอง)
     showCameraMsg(box, 'กล้องยังไม่เปิด', 'กดปุ่มด้านล่าง แล้วกด "อนุญาต" ตอนเบราว์เซอร์ถาม', begin);
   }
 }
@@ -223,21 +232,33 @@ export function showCameraMsg(box, title, text, onClick, label = 'เปิด�
   box.appendChild(msg);
 }
 
-// แปลผลจากเซิร์ฟเวอร์เป็นสถานะที่คนอ่านเข้าใจ
+// แปลผลจาก LearningSession / QuizSession เป็นสถานะบนหน้าจอ
 export function readResult(data, quiz) {
   if (!data) return { cls: 'idle', label: 'ยังไม่เริ่ม', hint: 'เปิดกล้องแล้วทำท่าตามคลิป', cap: '', score: null };
-  if (data.state === 'nohand') return { cls: 'idle', label: 'ยังไม่เห็นมือ', hint: 'ยกมือให้อยู่ในกรอบ ให้เห็นทั้งมือและไหล่', cap: 'ยกมือให้อยู่ในกรอบ', score: null };
-  if (data.state === 'collecting' || !data.result) return { cls: 'idle', label: 'กำลังดูท่า…', hint: 'ทำท่าให้ครบในราว 2 วินาที', cap: 'เจอมือแล้ว · ทำท่าต่อได้เลย', score: null };
-  const s = data.result.score;
+  const state = (data.state || '').toLowerCase();
+  const hands = data.hands || [];
+  if (state === 'nohand' || data.status === 'NOHAND') {
+    return { cls: 'idle', label: 'ยังไม่เห็นมือ', hint: 'ยกมือให้อยู่ในกรอบ ให้เห็นทั้งมือและไหล่', cap: 'ยกมือให้อยู่ในกรอบ', score: null };
+  }
+  if (state === 'collecting' || data.status === 'COLLECTING') {
+    return { cls: 'idle', label: 'กำลังดูท่า…', hint: 'ทำท่าให้ครบในราว 2 วินาที', cap: 'เจอมือแล้ว · ทำท่าต่อได้เลย', score: null };
+  }
+  const s = (data.confidence ?? 0) / 100; // แปลง 0-100 จาก OOP Session เป็น 0-1
   const { passScore } = vocabulary;
-  const cap = data.hands.length ? 'เจอมือแล้ว' : 'ยกมือให้อยู่ในกรอบ';
-  if (s >= passScore) return { cls: 'ok', label: 'ผ่านแล้ว', hint: 'ทำได้ดี ไปคำต่อไปได้เลย', cap, score: s };
-  if (s >= passScore * 0.6) return { cls: 'near', label: 'ใกล้แล้ว', hint: 'ให้เห็นมือและไหล่ แล้วลองทำท่าอีกครั้ง', cap, score: s };
-  const hint = quiz ? 'ยังไม่ตรง ลองนึกท่าอีกครั้งแล้วทำช้า ๆ' : 'ยังไม่ตรง ลองดูท่าอีกรอบแล้วทำตาม';
+  const cap = hands.length ? 'เจอมือแล้ว' : 'ยกมือให้อยู่ในกรอบ';
+  if (data.isPass || data.status === 'PASSED' || s >= passScore) {
+    return { cls: 'ok', label: 'ผ่านแล้ว', hint: data.message || 'ทำได้ดี ไปคำต่อไปได้เลย', cap, score: s };
+  }
+  if (s >= passScore * 0.6) {
+    return { cls: 'near', label: 'ใกล้แล้ว', hint: data.message || 'ให้เห็นมือและไหล่ แล้วลองทำท่าอีกครั้ง', cap, score: s };
+  }
+  const hint = data.message || (quiz ? 'ยังไม่ตรง ลองนึกท่าอีกครั้งแล้วทำช้า ๆ' : 'ยังไม่ตรง ลองดูท่าอีกรอบแล้วทำตาม');
   return { cls: 'near', label: 'ยังไม่ใช่', hint, cap, score: s };
 }
+
 export function setViewfinder(data, cls) {
   const vf = $('#vf');
   if (!vf) return;
-  vf.className = `vf${data && data.hands.length ? (cls === 'near' ? ' near' : ' on') : ''}`;
+  const hasHands = (data?.hands?.length || 0) > 0;
+  vf.className = `vf${hasHands ? (cls === 'near' ? ' near' : ' on') : ''}`;
 }

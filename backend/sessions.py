@@ -36,30 +36,48 @@ class SignSession:
         self._index += 1
         return self.current_word
 
-    def _recognize(self, frame: np.ndarray, word: SignWord) -> tuple[str, float | None]:
+    def _recognize(self, frame: np.ndarray, word: SignWord) -> tuple[str, float | None, list, list, float]:
         recognition = self._model.evaluate(frame, monotonic(), word.word_name, self, self._index)
         result = recognition['result']
-        return recognition['state'], result['score'] * 100 if result is not None else None
+        score = result['score'] * 100 if result is not None else None
+        return (
+            recognition['state'],
+            score,
+            recognition.get('hands', []),
+            recognition.get('handSides', []),
+            recognition.get('progress', 0),
+        )
 
 
 class LearningSession(SignSession):
     def start_lesson(self, category: Category, user_ip: str) -> None:
         self.start(category, user_ip)
 
+    def jump_to(self, index: int) -> SignWord | None:
+        if self._category is not None and 0 <= index < len(self._category.words):
+            self._index = index
+        return self.current_word
+
     def evaluate_practice(self, frame: np.ndarray) -> dict:
         word = self.current_word
         if word is None:
             return {"error": "No active word in learning session"}
 
-        state, score = self._recognize(frame, word)
+        state, score, hands, hand_sides, progress = self._recognize(frame, word)
         confidence = score if score is not None else 0.0
-        is_pass = word.check_pass(confidence)
+        is_pass = (score is not None) and word.check_pass(confidence)
         if is_pass:
             self._progress.save_learned_word(self._user_ip, word.word_id)
 
         return {
-            "wordId": word.word_id, "targetWord": word.word_name, "confidence": confidence,
-            "state": state, "isPass": is_pass,
+            "wordId": word.word_id,
+            "targetWord": word.word_name,
+            "confidence": confidence,
+            "state": state,
+            "progress": progress,
+            "hands": hands,
+            "handSides": hand_sides,
+            "isPass": is_pass,
         }
 
     def next_word(self) -> SignWord | None:
@@ -78,7 +96,7 @@ class QuizSession(SignSession):
         if word is None:
             return {"error": "No active question in quiz session"}
 
-        state, score = self._recognize(frame, word)
+        state, score, hands, hand_sides, progress = self._recognize(frame, word)
         if score is None:
             status = state.upper()
             message = 'ยกมือให้อยู่ในกรอบ' if status == 'NOHAND' else 'กำลังดูท่า'
@@ -91,8 +109,15 @@ class QuizSession(SignSession):
             self._progress.save_quizzed_word(self._user_ip, word.word_id)
 
         return {
-            "wordId": word.word_id, "problem": word.word_name, "status": status,
-            "message": message, "confidence": score if score is not None else 0.0,
+            "wordId": word.word_id,
+            "problem": word.word_name,
+            "status": status,
+            "message": message,
+            "confidence": score if score is not None else 0.0,
+            "state": state,
+            "progress": progress,
+            "hands": hands,
+            "handSides": hand_sides,
         }
 
     def next_question(self) -> SignWord | None:
@@ -131,3 +156,4 @@ class LessonSessions:
 
     def quiz_for(self, user_ip: str) -> QuizSession | None:
         return self._quizzes.get(user_ip)
+        

@@ -1,16 +1,38 @@
+import { startLearningSession, nextLearningWord } from '../api.js';
 import { vocabulary, progress } from '../state.js';
 import { view, $, esc, pct, I, silhouette, viewfinder, openModal } from '../ui.js';
 import { Camera, readResult, setViewfinder } from '../camera.js';
 import { renderLearnList } from './lists.js';
 
-/* ================= เรียนรู้ ================= */
-export function renderLearn(catId, index) {
+let activeLearnCatId = null;
+let activeLearnIndex = -1;
+
+async function syncLearningSession(catId, targetIndex) {
+  if (activeLearnCatId !== catId || targetIndex < activeLearnIndex) {
+    await startLearningSession(catId);
+    activeLearnCatId = catId;
+    activeLearnIndex = 0;
+  }
+  while (activeLearnIndex < targetIndex) {
+    await nextLearningWord();
+    activeLearnIndex += 1;
+  }
+}
+
+export async function renderLearn(catId, index) {
   const cat = vocabulary.find(catId);
   if (!cat) return renderLearnList();
   index = Math.max(0, Math.min(cat.words.length - 1, Number(index) || 0));
   const item = cat.words[index], word = item.word, n = cat.words.length;
   const { passScore } = vocabulary;
   let passed = progress.isLearned(cat.id, word);
+
+  // เชื่อม LearningSession ฝั่ง Backend OOP
+  try {
+    await syncLearningSession(cat.categoryId, index);
+  } catch (err) {
+    console.warn('Start learning session failed:', err);
+  }
 
   view.innerHTML = `
   <section class="learn wrap">
@@ -48,16 +70,16 @@ export function renderLearn(catId, index) {
   $('#prev').onclick = () => { location.hash = index > 0 ? `#/learn/${cat.id}/${index - 1}` : '#/learn'; };
   $('#next').onclick = () => {
     if (index < n - 1) { location.hash = `#/learn/${cat.id}/${index + 1}`; return; }
+    activeLearnCatId = null;
     openModal({
       icon: I.playLine, title: `ครบ ${n} คำแล้ว`,
       text: `ต่อไปเป็นแบบทดสอบ ${n} ข้อ รอบนี้ไม่มีคลิปให้ดู ทำจากที่จำได้`,
-      chips: cat.words.map((w) => w.word), celebrate: progress.learnedCount(cat) === n, // พลุเฉพาะตอนทำท่าผ่านครบทุกคำจริง
+      chips: cat.words.map((w) => w.word), celebrate: progress.learnedCount(cat) === n,
       actions: [{ label: 'ทบทวนก่อน', onClick: () => { location.hash = `#/learn/${cat.id}/0`; } },
         { label: 'เริ่มแบบทดสอบ', primary: true, arrow: true, onClick: () => { location.hash = `#/quiz/${cat.id}`; } }],
     });
   };
 
-  // คลิปตัวอย่าง
   const clip = $('#clip video');
   if (clip) {
     const bar = $('#clip .vbar i'), play = $('#play');
@@ -70,12 +92,15 @@ export function renderLearn(catId, index) {
     clip.addEventListener('loadeddata', start, { once: true });
   }
 
-  // กล้อง
+  Camera.setMode('learn');
   Camera.setTarget(word);
   Camera.require($('#cam'), (data) => {
     const r = readResult(data, false);
     const s = r.score ?? 0;
-    if (s >= passScore && !passed) { passed = true; progress.markLearned(cat.id, word); }
+    if ((data.isPass || s >= passScore) && !passed) {
+      passed = true;
+      progress.markLearned(cat.id, word);
+    }
     Camera.setOverlayColor(r.cls === 'near' ? '#E8875B' : '#F2B84B');
     setViewfinder(data, r.cls);
     $('#cap').textContent = r.cap;
