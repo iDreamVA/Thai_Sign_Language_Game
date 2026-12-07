@@ -1,163 +1,155 @@
 # Thai Sign Language Game
 
-โปรเจกต์ทดลองรู้จำคำภาษามือไทยผ่านเว็บแคม ใช้ MediaPipe จับจุดบนร่างกายและ LSTM ชั้นเดียวแบบทิศทางเดียว โหมด `geometry_motion` จำแนก 52 คลาสจากชุดข้อมูล TSL‑51 (51 รูปท่าและคลาส `null_act`) โมเดลที่เทรนแล้วอยู่ในโปรเจกต์ เปิดกล้องและทดสอบได้ด้วย CPU โดยดาวน์โหลดชุดข้อมูล TSL‑51 เพิ่มเฉพาะตอนเทรนใหม่
+เว็บเรียนรู้และฝึกภาษามือไทยผ่านกล้อง ผู้เรียนเลือกหมวดคำศัพท์ ดูคลิปตัวอย่าง ทำท่าตาม แล้วรับผลจาก AI บนหน้าจอ เมื่อพร้อมสามารถทำแบบทดสอบโดยดูโจทย์เป็นคำภาษาไทยและทำท่าจากความจำ เว็บมี **10 หมวด รวม 50 คำ** และติดตามได้ว่าฝึกผ่านคำไหนหรือสอบผ่านหมวดใดแล้ว
 
-ทั้งสามทางเข้าใช้โค้ดจับจุด เตรียมข้อมูล และทำนายใน `tsl_core/` กับโมเดล Finger Geometry จาก `bundle/tsl51_finger_geometry_bundle` เป็นค่าเริ่มต้น
+## 1. วิธีเปิดเว็บหลัก
 
-| ทางเข้า | คำสั่งจากโฟลเดอร์หลัก | ไฟล์เริ่มทำงาน |
-| --- | --- | --- |
-| เว็บเรียนและสอบ | `.\web\run.ps1` | `web/learning_api.py` ผ่าน `web/server.py` |
-| โปรแกรมกล้องบนคอม | `.\webcam_demo\run.ps1` | `webcam_demo/desktop.py` |
-| เว็บทดสอบ Webcam API | `.\webcam_demo\.venv\Scripts\python.exe -m webcam_demo.webcam_api` | `webcam_demo/webcam_api.py` |
-
-ไฟล์ `app.py` ที่โฟลเดอร์หลักและใน `webcam_demo/` ทำหน้าที่ส่งต่อคำสั่งรันรุ่นเดิมไปยังเว็บเรียนและโปรแกรมกล้องตามลำดับ
-
-เว็บเรียนเปิดที่ `http://127.0.0.1:8000` และเว็บทดสอบ Webcam API เปิดที่ `http://127.0.0.1:8001` ดูวิธีติดตั้งและรันใน [คู่มือเว็บ](web/README.md) และ [คู่มือ Webcam API](webcam_demo/WEBCAM_API.md)
-
-`LearningAPI` ดูแลโมเดล บทเรียน และทะเบียนเซสชันของเว็บเรียน ส่วน `WebcamAPI` ดูแลโมเดลสำหรับทำนายเป็นชุด และเปิดตัวติดตามแยกตามการเชื่อมต่อภาพสด โปรแกรม `DesktopApplication` ประกอบกล้อง เซสชัน และหน้าต่าง Tkinter หรือ OpenCV จากตัวเลือกที่ผู้ใช้ระบุ
-
-`LearningSession` และ `QuizSession` สืบทอดการติดตามคำปัจจุบันจาก `SignSession` ในเบราว์เซอร์ `CameraController` ดูแลกล้องและรอบส่งภาพ ส่วน `LearningProgress` อ่านและบันทึกความคืบหน้าใน `localStorage` และ `QuizAttempt` เก็บคำตอบของข้อสอบรอบปัจจุบัน
-
-## 1. ดาวน์โหลดโปรเจกต์
-
-คู่มือนี้ใช้ **Windows 10/11 แบบ x64 (Intel/AMD)** และ **PowerShell** เตรียมอินเทอร์เน็ตสำหรับติดตั้งครั้งแรกและเว็บแคมสำหรับโหมดกล้อง
-
-วิธีเร็วที่สุดคือเปิดหน้า [Thai Sign Language Game บน GitHub](https://github.com/iDreamVA/Thai_Sign_Language_Game) กด **Code → Download ZIP** แตกไฟล์ แล้วเปิด PowerShell ในโฟลเดอร์หลักที่มี `webcam_demo`, `bundle` และ `train_colab`
-
-ถ้าจะใช้ `git clone` ให้ติดตั้ง [Git for Windows](https://git-scm.com/install/windows) ก่อน หากมี Git อยู่แล้วให้ข้ามคำสั่งติดตั้ง
-
-```powershell
-winget install --id Git.Git --exact --source winget
-```
-
-เปิด PowerShell ใหม่ในโฟลเดอร์ที่จะเก็บโปรเจกต์ แล้วรัน
-
-```powershell
-git clone https://github.com/iDreamVA/Thai_Sign_Language_Game.git
-cd Thai_Sign_Language_Game
-```
-
-หาก GitHub ขอสิทธิ์ ให้เข้าสู่ระบบด้วยบัญชีที่เข้าถึง repo ได้ หรือขอ ZIP ทั้งโปรเจกต์จากเจ้าของ ถ้าต้องการโค้ดที่เจ้าของกำลังแก้อยู่ ให้ขอไฟล์เวอร์ชันนั้นด้วย เพราะ GitHub มีเฉพาะเวอร์ชันที่ push ขึ้นไปแล้ว ให้สร้าง `.venv` บนเครื่องตัวเองตามข้อถัดไป
-
-## 2. ติดตั้ง Python และไลบรารี
-
-ใช้ **Python 3.11 x64** (เครื่องที่ทดสอบใช้ **3.11.15**) ให้ `uv` จัดการ Python และไลบรารี ถ้ายังไม่มี `uv` ให้รันคำสั่งนี้แล้วเปิด PowerShell ใหม่ [คู่มือติดตั้ง uv](https://docs.astral.sh/uv/getting-started/installation/#winget)
+บน Windows x64 ให้เปิด PowerShell ในโฟลเดอร์โปรเจกต์ที่มี `requirements.txt` และ `web` ใช้ Python 3.11 และเตรียมเว็บแคมสำหรับหน้าเรียนและแบบทดสอบ ครั้งแรกให้ติดตั้ง `uv` หากมีอยู่แล้วให้เริ่มจากคำสั่ง `uv python install` ได้เลย [คู่มือติดตั้ง uv](https://docs.astral.sh/uv/getting-started/installation/#winget)
 
 ```powershell
 winget install --id astral-sh.uv --exact --source winget
 ```
 
-จากโฟลเดอร์หลักของโปรเจกต์ รันทีละบรรทัด
+เปิด PowerShell ใหม่ในโฟลเดอร์โปรเจกต์ แล้วรันทีละบรรทัด
 
 ```powershell
-uv --version
 uv python install 3.11
 uv venv --python 3.11 --managed-python .\webcam_demo\.venv
-uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\webcam_demo\requirements.txt
-uv pip check --python .\webcam_demo\.venv\Scripts\python.exe
-.\webcam_demo\.venv\Scripts\python.exe -c "import sys, platform; print(sys.version.split()[0], platform.machine())"
+uv pip install --python .\webcam_demo\.venv\Scripts\python.exe -r .\requirements.txt
+.\web\run.ps1
 ```
 
-บรรทัดสุดท้ายควรแสดง `3.11.x AMD64` โดย `AMD64` คือชื่อสถาปัตยกรรม x64 ทั้งบน Intel และ AMD ไฟล์ [`requirements-ai.txt`](requirements-ai.txt) ระบุเวอร์ชันของไลบรารี AI ที่ทั้งสามทางเข้าใช้ร่วมกัน
+เปิด [เว็บเรียนภาษามือไทย](http://127.0.0.1:8000/) ในเบราว์เซอร์ เช่น Chrome หรือ Edge กด **เปิดกล้อง** ในหน้าเรียนหรือแบบทดสอบ แล้วอนุญาตให้เบราว์เซอร์ใช้กล้อง โมเดลที่ฝึกแล้วอยู่ในโปรเจกต์และประมวลผลบน CPU จึงเปิดใช้เว็บได้หลังติดตั้งไลบรารีโดยไม่ต้องดาวน์โหลดชุดข้อมูลมาฝึกใหม่ กด `Ctrl+C` ใน PowerShell เพื่อหยุดเซิร์ฟเวอร์
 
-<details>
-<summary>ติดตั้งด้วย Python และ pip โดยตรง</summary>
+หาก PowerShell บล็อกสคริปต์ ให้เปิดเซิร์ฟเวอร์ด้วย `.\webcam_demo\.venv\Scripts\python.exe -m web.server` จากโฟลเดอร์โปรเจกต์ อีกทางหนึ่งสามารถรันด้วย Docker ตามคู่มือเว็บ [วิธีรันด้วย Docker](web/README.md#วิธีรัน)
 
-ติดตั้ง Python 3.11 x64 พร้อม `pip`, `venv` และ Python Launcher แล้วเปิด PowerShell ใหม่ หากใช้ตัวติดตั้งแบบ `.exe` ให้เลือก **Windows installer (64-bit)** จากหน้า [Python 3.11.9](https://www.python.org/downloads/release/python-3119/)
+## 2. การทำงานของเว็บ
 
-```powershell
-py -3.11 --version
-py -3.11 -m venv .\webcam_demo\.venv
-.\webcam_demo\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\webcam_demo\.venv\Scripts\python.exe -m pip install -r .\webcam_demo\requirements.txt
-.\webcam_demo\.venv\Scripts\python.exe -m pip check
+### หน้าแรกและหมวดคำศัพท์
+
+หน้าแรกมีคลิปแนะนำการใช้งาน ผู้เรียนเข้าเมนู **เรียนรู้** หรือ **แบบทดสอบ** เพื่อเลือกหมวด เมื่อเปิดเว็บ JavaScript เรียก `GET /api/categories` เพื่อโหลดหมวด ลำดับคำ ตำแหน่งคลิป เกณฑ์ผ่าน และความคืบหน้ารายคำ แล้วใช้ข้อมูลชุดเดียวกันแสดงหน้าเรียนและหน้าแบบทดสอบ [การเริ่มต้นหน้าเว็บ](web/static/js/main.js) · [การจัดหมวดและค้นหาคลิป](backend/curriculum.py) · [รายการคำศัพท์](tsl_core/sign_catalog.py)
+| หมวด | คำศัพท์ | จำนวนท่า |
+|---|---|---:|
+| ทักทายและมารยาท | สวัสดี, สบายดี, ขอบคุณ, ขอโทษ | 4 |
+| คำถามในบทสนทนา | ทำไม, ที่ไหน, อะไร | 3 |
+| แนะนำตัวและครอบครัว | ฉัน, คุณ, ชื่อ, น้อง, พี่, ยาย, แฟน, แม่, แมว | 9 |
+| กิจกรรมในชีวิตประจำวัน | กิน, ทำงาน, เที่ยว, เรียน, ไป, อยู่บ้าน | 6 |
+| ความรู้สึกและอาการทางกาย | ดี, ชอบ, ง่วง, กลัว, เหงา, เหนื่อย, ร้อน, โกรธ | 8 |
+| สถานที่รอบตัว | กรุงเทพ, ตลาด, บ้าน, โรงเรียน | 4 |
+| วันและเวลา | วันนี้, พรุ่งนี้, เช้า, วันหยุด | 4 |
+| ชีวิตและความสัมพันธ์ | เกิด, แต่งงาน, โสด, ด้วยกัน | 4 |
+| อาหารในชีวิตประจำวัน | ข้าว, ไข่, ขนมปัง | 3 |
+| ภาษามือและการสื่อสาร | ภาษามือ, หูหนวก, ถาม, เรียก, อย่า | 5 |
+
+### กรณีใช้งานที่ 1 ฝึกทำท่าตามคลิป
+
+1. เมื่อเลือกหมวด เว็บพาไปยังคำแรกที่ยังฝึกไม่ผ่าน ผู้เรียนเลือกคำอื่นจากแถบคำศัพท์หรือกดปุ่มย้อนกลับและคำต่อไปได้
+2. หน้าเรียนแสดงคำเป้าหมายพร้อมคลิปที่เล่นซ้ำหรือวนซ้ำได้ เมื่อเปิดกล้องจะเห็นภาพตัวเองและเส้นข้อต่อมือที่ระบบตรวจพบ ในชุดไฟล์ปัจจุบันมีคลิปตัวอย่าง 10 หมวด รวม 50 คำ
+3. เว็บเริ่ม `LearningSession` ของหมวดและเลื่อนตำแหน่งคำบนเซิร์ฟเวอร์ให้ตรงกับคำบนหน้าจอ จากนั้นส่งภาพไปประเมินทีละเฟรม หน้าเรียนแสดงสถานะการตรวจจับและค่าความมั่นใจของโมเดลสำหรับคำเป้าหมาย
+4. เมื่อความมั่นใจถึง **50%** ระบบบันทึกว่าผ่านคำนั้น หน้าเรียนแสดงผลผ่านและนับถอยหลัง **5 วินาที** เพื่อไปคำถัดไป ผู้เรียนกด **อยู่คำนี้** เพื่อฝึกต่อได้ เมื่อถึงท้ายหมวด เว็บสรุปว่าผ่านครบหรือยังเหลือคำใด และให้เริ่มแบบทดสอบได้ [โค้ดหน้าเรียน](web/static/js/pages/learn.js) · [การประเมินและบันทึกรายคำ](backend/sessions.py)
+
+### กรณีใช้งานที่ 2 ทำแบบทดสอบประจำหมวด
+
+1. เมื่อเลือกหมวด เว็บเริ่ม `QuizSession` และแสดงคำทีละข้อ **ตามลำดับคำในหมวด** ผู้เรียนทำท่าจากความจำโดยไม่มีคลิปตัวอย่างในหน้าข้อสอบ
+2. ข้อหนึ่งนับว่าถูกเมื่อความมั่นใจของโมเดลสำหรับคำเป้าหมายถึง **50%** เว็บเลื่อนไปข้อต่อไปหลังแสดงผล หากคะแนนยังไม่ถึง ผู้เรียนทำท่าใหม่ได้ หรือกด **ข้ามข้อนี้** ซึ่งจะนับเป็นข้อที่ตอบไม่ถูก
+3. เมื่อจบ เว็บคำนวณ **คะแนนแบบทดสอบ = จำนวนข้อที่ถูก ÷ จำนวนข้อทั้งหมด × 100** และให้ผ่านหมวดเมื่อได้อย่างน้อย **50%** เช่น ทำถูก 2 จาก 4 ข้อจะได้ 50% และผ่านหมวด [โค้ดหน้าแบบทดสอบ](web/static/js/pages/quiz.js) · [การนับคำตอบและคะแนน](web/static/js/state.js)
+
+### การบันทึกความคืบหน้า
+
+เซิร์ฟเวอร์ใช้ `ProgressTracker` บันทึก **รหัสคำที่ฝึกผ่าน** และ **รหัสคำที่เคยตอบถูกในโหมดสอบ** ลง `data/progress.json` แยกตาม IP ที่เซิร์ฟเวอร์เห็น หน้าเว็บโหลดรหัสคำที่ฝึกผ่านเมื่อเปิดเว็บเพื่อแสดงว่าผ่านคำใด ส่วน `LearningProgress` ในเบราว์เซอร์คำนวณและเก็บผลสอบรวมของรอบใน `localStorage` โดยอิงคำตอบของ `QuizAttempt`
+
+ดังนั้น `isCompleted` ของ API หมายถึงเคยตอบถูกครบทุกคำในหมวดจากความคืบหน้าสะสม ส่วนการผ่านแบบทดสอบบนหน้าเว็บวัดจากสัดส่วนข้อที่ถูกในรอบนั้น เซิร์ฟเวอร์ยังใช้ IP เป็นกุญแจของเซสชัน ดังนั้นแท็บหรือเครื่องที่เซิร์ฟเวอร์เห็นเป็น IP เดียวกันจะใช้ความคืบหน้าร่วมกัน และการเริ่มโหมดเดียวกันพร้อมกันอาจแทนที่เซสชันเดิม [การจัดเก็บฝั่งเซิร์ฟเวอร์](backend/tracker.py) · [ทะเบียนเซสชัน](backend/sessions.py) · [การเก็บผลฝั่งเบราว์เซอร์](web/static/js/state.js)
+
+## 3. จากภาพกล้องถึงผลประเมินของ AI
+
+```mermaid
+flowchart LR
+    A["กล้องในเบราว์เซอร์"] --> B["FastAPI และเซสชันของคำปัจจุบัน"]
+    B --> C["MediaPipe จับจุดมือ แขน และใบหน้า"]
+    C --> D["จัดลำดับจุดย้อนหลังประมาณ 2 วินาที"]
+    D --> E["Finger Geometry LSTM จำแนก 52 คลาส"]
+    E --> F["คืนค่าความมั่นใจของท่าเป้าหมาย"]
+    F --> G["เว็บแสดงผลและบันทึกความคืบหน้า"]
 ```
 
-</details>
-
-## 3. ตรวจการติดตั้งและเปิดกล้อง
-
-สองคำสั่งแรกตรวจโมเดล การจับจุด และการบันทึกผลด้วยข้อมูลจำลอง คำสั่งแรกควรขึ้น `OK: MediaPipe, TorchScript, 52 classes, 30 frames, 216 features` ส่วนคำสั่งที่สองควรขึ้น `PASS` คำสั่งที่สามจะเปิดกล้องจริง
-
-```powershell
-.\webcam_demo\run.ps1 --self-check
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\check_pipeline.py
-.\webcam_demo\run.ps1
-```
-
-ให้กล้องเห็นหน้า ไหล่ และมือทั้งสองข้าง ทำทีละคำประมาณ 2 วินาที กด `Space` เพื่อล้างช่วงท่าแล้วเริ่มจับใหม่ กด `Esc` เพื่อออก ปิดหน้าต่างกล้องก่อนลองคำสั่งถัดไป
-
-ถ้าใช้ VS Code ให้เปิดโฟลเดอร์ `webcam_demo` โดยตรง ติดตั้งส่วนขยาย **Python** และ **Python Debugger** ของ Microsoft เลือก `.venv\Scripts\python.exe` เป็น interpreter แล้วกด `F5` ที่รายการ **Thai Sign Language Webcam** [คู่มือ Python ใน VS Code](https://code.visualstudio.com/docs/python/python-quick-start)
-
-## 4. คำสั่งที่ใช้ใน Terminal
-
-รันทีละคำสั่งจากโฟลเดอร์หลัก แต่ละบรรทัดใช้ได้ทันทีหลังติดตั้งเสร็จ
-
-```powershell
-# ดูคำสั่งและตัวเลือกทั้งหมด
-.\webcam_demo\run.ps1 --help
-
-# ดูหมวด คำศัพท์ทั้งหมด และรูปท่าในหมวดแนะนำตัวและครอบครัว
-.\webcam_demo\run.ps1 --list-categories
-.\webcam_demo\run.ps1 --list-words
-.\webcam_demo\run.ps1 --list-words --category family
-
-# เปิดกล้องและแสดงผลเฉพาะหมวดทักทาย
-.\webcam_demo\run.ps1 --category greetings
-
-# ทดสอบคำเป้าหมาย 10 รอบ แล้วเก็บผลเป็น CSV
-.\webcam_demo\run.ps1 --target "ขอบคุณ"
-.\webcam_demo\run.ps1 --target "ฉัน_var_1" --results-dir .\webcam_demo\sessions
-
-# ซ้อมคำเป้าหมายและแสดงเฉพาะคะแนนของคำนั้นต่อรอบ
-.\webcam_demo\run.ps1 --target "ขอบคุณ" --score-only
-
-# ใช้กล้องตัวที่สอง จับท่า 3 วินาที และเปิดหน้าต่าง OpenCV
-.\webcam_demo\run.ps1 --camera 1 --window-seconds 3 --ui opencv
-
-# ตรวจโมเดล Plain LSTM ด้วยค่าจากการประเมินใน bundle
-.\webcam_demo\run.ps1 --model-dir .\bundle\tsl51_plain_lstm_bundle --self-check
-
-# เปิดกล้องด้วยค่าจาก bundle เดียวกัน
-.\webcam_demo\run.ps1 --model-dir .\bundle\tsl51_plain_lstm_bundle
-
-# สร้างรายงานรายคำจากผลทดสอบ Plain LSTM
-.\webcam_demo\.venv\Scripts\python.exe -X utf8 .\webcam_demo\review_model.py --bundle .\bundle\tsl51_plain_lstm_bundle --output .\webcam_demo\reports\plain_lstm_word_report.csv
-```
-
-- หมวดที่ใช้กับ `--category` มี `greetings`, `questions`, `family`, `daily`, `feelings`, `places`, `time`, `life`, `food` และ `communication` ดูจำนวนรูปท่า บริบทการใช้ และแหล่งอ้างอิงใน [คู่มือหมวดคำศัพท์](webcam_demo/README.md#หมวดคำศัพท์)
-- ในโหมด `--target` กด `Space` เพื่อเริ่มแต่ละรอบ โปรแกรมให้เตรียมตัว 1.5 วินาที แล้วเก็บภาพ 2 วินาที ใช้ `--trials` เพื่อเปลี่ยนจากค่าเริ่มต้น 10 รอบ และใช้ `sign_id` เต็มเมื่อคำหนึ่งมีหลายรูปท่า ผลอยู่ใน `webcam_demo/sessions/*_word_test.csv`
-- ใช้ `--score-only` คู่กับ `--target` เพื่อดูความมั่นใจของโมเดลสำหรับคำเป้าหมายในรอบที่เก็บภาพสำเร็จ เทอร์มินัลจะแสดงตัวเลขอย่าง `82.4%` ใช้ `--target` แบบปกติเมื่อต้องการบันทึก CSV
-- ค่าเริ่มต้นของกล้องคือ `--camera 0` และ `--ui auto` ซึ่งจะใช้ OpenCV หากเปิด Tk ไม่ได้ `--window-seconds` ตั้งได้ตั้งแต่ `0.5` ถึง `10`
-- ระบุ `--bundle` ให้ `review_model.py` ตามตัวอย่างเพื่ออ่านผลจากตำแหน่งปัจจุบัน ตัวอย่างเขียนรายงานใหม่ที่ `webcam_demo/reports/plain_lstm_word_report.csv`
-- `--model-dir` ต้องชี้ไปยังโฟลเดอร์ที่มี `model.torchscript.pt` และ `metadata.json` จากการ export ครั้งเดียวกัน โมเดลต้องใช้การเตรียม landmark แบบเดียวกับตัวเว็บแคม
-
-รายละเอียดโหมดกล้องและการอ่านผลอยู่ใน [คู่มือ webcam_demo](webcam_demo/README.md)
-
-## 5. โมเดลและผลการเทรนปัจจุบัน
-
-โมเดลเริ่มต้น Finger Geometry ใช้อินพุต 30 เฟรมและเกณฑ์ความมั่นใจ `0.23` ทั้งสามทางเข้ารับ `--model-dir` เพื่อเลือกโมเดลอื่น ถ้าต้องการค่าของเดโมกล้องเดิม ให้ชี้ไปที่ `webcam_demo/model` ซึ่งใช้ Plain LSTM ที่ 48 เฟรมและเกณฑ์ `0.0`
-
-รุ่น Plain LSTM แบบ `geometry_motion` ใน `bundle/tsl51_plain_lstm_bundle` ได้ accuracy **53.20%** และ macro-F1 **52.84%** ที่เกณฑ์ `0.15` บนชุดทดสอบ `tsl51_user` จำนวน 391 คลิป ดู [รายละเอียดโมเดลและไฟล์ผลประเมิน](bundle/README.md)
-
-- ผลรวมการเทรนและ calibration [results.png](bundle/tsl51_plain_lstm_bundle/results.png)
-- กราฟ train/validation ของแต่ละโหมด [coordinates](bundle/tsl51_plain_lstm_bundle/coordinates_history.png) · [geometry](bundle/tsl51_plain_lstm_bundle/geometry_history.png) · [geometry_motion](bundle/tsl51_plain_lstm_bundle/geometry_motion_history.png)
-
-## 6. เทรนโมเดลใหม่ใน Google Colab (เดียเทรนไว้แล้ว)
-
-1. ดาวน์โหลด [`train_tsl51_plain_lstm_colab.ipynb`](train_colab/train_tsl51_plain_lstm_colab.ipynb) จาก `train_colab` Notebook นี้เทรนและเปรียบเทียบฟีเจอร์ `coordinates`, `geometry` และ `geometry_motion`
-2. อัปโหลดไฟล์ใน [Google Colab](https://colab.research.google.com/) เลือก **Runtime → Change runtime type → GPU** ตั้งค่าตามข้อ 3–4 หากจำเป็น แล้วกด **Run all**
-3. ค่า `DOWNLOAD_TSL51 = "training"` จะดาวน์โหลดเฉพาะข้อมูลที่ใช้เทรนและวัดผลให้อัตโนมัติ ถ้ามีข้อมูลอยู่แล้ว ให้ตั้งเป็น `"local"` และชี้ `TSL51_DIR` ไปยังโฟลเดอร์ที่มี `metadata/` และ `landmarks/` [ไฟล์และเงื่อนไขชุดข้อมูล TSL‑51](https://huggingface.co/datasets/Namonpas/thai-sign-language-tsl51/blob/main/README.md)
-4. หากต้องการบันทึกลง Google Drive ให้ตั้ง `SAVE_TO_DRIVE = True` ในเซลล์ตั้งค่าก่อนรัน เมื่อเทรนเสร็จให้ดาวน์โหลด `tsl51_plain_lstm_bundle.zip` จากพาธที่แสดงในเซลล์ export ผ่านแถบ **Files** ของ Colab หรือเปลี่ยน `DOWNLOAD_BUNDLE = True` แล้วรันเซลล์ดาวน์โหลด
-
-## แก้ปัญหาที่พบบ่อย
-
-| อาการ | วิธีแก้ |
+| ขั้นตอน | การทำงาน |
 | --- | --- |
-| PowerShell หา `git` หรือ `uv` ไม่เจอหลังติดตั้ง | ปิดแล้วเปิด PowerShell หรือ VS Code ใหม่ ถ้าไม่มี `winget` ให้ใช้ตัวติดตั้งจากลิงก์ในข้อ 1–2 |
-| หา `.venv` หรือไฟล์ `.py` ไม่เจอ | ใช้ `Get-Location` เช็กว่าอยู่ในโฟลเดอร์หลัก แล้วรันข้อ 2 ให้เสร็จ |
-| `No module named ...` หรือ `No matching distribution` | เช็กว่าใช้ `.venv\Scripts\python.exe` ใน `webcam_demo` และเป็น Python 3.11 x64 แล้วรันคำสั่งติดตั้งไลบรารีในข้อ 2 อีกครั้ง |
-| `DLL load failed` ตอน import `torch`, `cv2` หรือ `mediapipe` | เช็ก Python x64 และติดตั้งหรือ Repair [Microsoft Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist#latest-supported-redistributable-version) หาก DLL ที่แจ้งคือ Tk ให้ลอง `--ui opencv` |
-| เปิดเว็บแคมไม่ได้ | เปิดสิทธิ์กล้องและ **Let desktop apps access your camera** ใน Windows Settings ปิดโปรแกรมอื่นที่ใช้กล้อง แล้วลอง `--camera 1` ถ้ามีมากกว่าหนึ่งตัว |
-| PowerShell บล็อก `run.ps1` | ใช้คำสั่งที่เรียก `app.py` ผ่าน `.venv\Scripts\python.exe` โดยตรงจากข้อ 3 |
-| หา `model.torchscript.pt` หรือ `metadata.json` ไม่เจอ | ตรวจว่า ZIP แตกครบและไฟล์ทั้งคู่อยู่ใน `bundle/tsl51_finger_geometry_bundle/` หรือใช้ `--model-dir` ชี้ไปที่โมเดลที่มีไฟล์ครบ |
+| รับภาพจากเบราว์เซอร์ | `CameraController` ขอสิทธิ์ใช้วิดีโอโดยไม่ใช้ไมโครโฟน ดึงภาพจาก `canvas` ย่อด้านที่ยาวที่สุดให้ไม่เกิน 512 พิกเซล แล้วส่ง JPEG แบบ Base64 ใน JSON ไปยัง API ทีละเฟรม โดยรอผลของคำขอก่อนหน้า ภาพที่ส่งใช้ทิศทางเดิมของกล้อง ส่วนการกลับซ้ายขวามีผลกับภาพบนหน้าจอ |
+| ตรวจจับจุดสำคัญ | เซิร์ฟเวอร์ถอดรหัส JPEG และส่งให้ `LandmarkTracker` ใช้ MediaPipe Holistic จับจุด **54 จุด** ต่อเฟรม ประกอบด้วยมือซ้ายและขวาข้างละ 21 จุด จุดไหล่ ศอก และข้อมือรวม 6 จุด และจุดใบหน้า 6 จุด หากจับมือได้ไม่ครบ ตัวติดตามอาจใช้ MediaPipe Hands ช่วยค้นหา และใช้ตำแหน่งข้อมือกับการเคลื่อนที่ช่วยแยกมือซ้ายและขวา |
+| เก็บช่วงท่า | `RecognitionStream` เริ่มสะสมเมื่อเห็นมือและใช้หน้าต่างเลื่อนประมาณ **2 วินาที** เมื่อข้อมูลพอจะทำนายซ้ำโดยเว้นอย่างน้อย **0.3 วินาที** ระหว่างการทำนาย เมื่อเปลี่ยนคำ หรือภาพขาดช่วงหรือไม่พบมือนานเกิน 0.6 วินาที ระบบจะล้างข้อมูลช่วงเดิมเพื่อเริ่มสะสมใหม่ |
+| เตรียมอินพุต | ระบบจัดจุดเป็นพิกัด `x, y, z` ปรับตำแหน่งและสเกลโดยอิงไหล่เมื่อมีข้อมูลเพียงพอ และปรับจำนวนเฟรมตามเวลาให้ได้ **30 เฟรม** แต่ละเฟรมมี **216 ค่า** จากพิกัด 162 ค่าและตัวบอกว่าพบจุดนั้นหรือไม่อีก 54 ค่า จุดที่ไม่พบมีพิกัดเป็นศูนย์พร้อมตัวบอกสถานะ |
+| จำแนกรูปท่า | โมเดล TorchScript ใช้โหมด `geometry_motion_fingers` ขยายข้อมูลเป็น **484 ฟีเจอร์ต่อเฟรม** ภายในโมเดล โดยเพิ่มข้อมูลเช่น มุมข้อ ระยะระหว่างจุด การเคลื่อนที่ของข้อมือและปลายนิ้ว รวมถึงความเหยียดของนิ้วและระยะระหว่างปลายนิ้วโป้งกับปลายนิ้วอื่น จากนั้น LSTM ชั้นเดียวแบบทิศทางเดียว (hidden size 128) อ่านตามลำดับเวลาและให้ค่า logits ของ **52 คลาส** ที่ปรับด้วย temperature ไว้แล้ว ก่อนแปลงเป็นความน่าจะเป็นด้วย softmax |
+| ให้คะแนนคำเป้าหมาย | `RecognitionStream` เลือกค่าความน่าจะเป็นของคลาสที่กำหนดไว้สำหรับคำบนหน้าจอ เซสชันแปลงเป็นเปอร์เซ็นต์และเช็กเกณฑ์ 50% เช่น ค่าของคำเป้าหมาย 0.63 จะแสดงเป็น 63% และผ่าน ระบบส่งสถานะ คะแนน และตำแหน่งมือกลับให้หน้าเว็บใช้แสดงผล |
+
+เว็บเลือกหนึ่งรูปท่าต่อคำ ถ้าคำใดมีหลายรูปท่า ระบบเลือกรูปที่มีค่า F1 รายคลาสสูงสุดจากรายงานในชุดโมเดล ตัวอย่างเช่น «ฉัน» ใช้ `ฉัน_var_1` ซึ่งเป็นท่าวางมือที่อก โมเดลมี **51 คลาสรูปท่าและคลาส `null_act`** สำหรับช่วงที่ไม่มีรูปท่าเป้าหมาย จึงมีจำนวนคลาสมากกว่าคำที่แสดงบนเว็บ [การเลือกคลาสเป้าหมาย](backend/ai_model.py) · [ผลรายคลาส](bundle/tsl51_finger_geometry_bundle/tsl51_user_per_class.csv)
+
+ระหว่างใช้งาน `nohand` ขึ้นเมื่อระบบยังไม่พบมือหรือมือหายเกินช่วงที่กำหนด `collecting` แปลว่ากำลังเก็บข้อมูล และ `predicted` แปลว่ามีผลทำนายแล้ว คะแนนตั้งแต่ 30% แต่ต่ำกว่า 50% ขึ้นว่า **ใกล้แล้ว** ตัวเลขบนแถบคือ **ความมั่นใจของโมเดลต่อรูปท่าเป้าหมาย** ผู้เรียนยังใช้คลิปเพื่อทบทวนวิธีวางมือหรือการเคลื่อนไหวได้ [การแปลผลบนหน้าจอ](web/static/js/camera.js) · [การตรวจจับจุด](tsl_core/camera.py) · [การเตรียมข้อมูล](tsl_core/preprocess.py) · [การทำนาย](tsl_core/inference.py)
+
+### API ที่หน้าเว็บหลักเรียก
+
+| คำขอ | ข้อมูลที่ส่งและหน้าที่ |
+| --- | --- |
+| `GET /api/categories` | โหลดรายการหมวด คำ คลิป เกณฑ์ และความคืบหน้ารายคำ |
+| `POST /api/learn/start/{cat_id}` และ `POST /api/quiz/start/{cat_id}` | เปิดเซสชันของหมวดและเริ่มที่คำแรก |
+| `POST /api/learn/evaluate` | รับ JSON `{"frame":"data:image/jpeg;base64,…"}` และคืนคำเป้าหมาย สถานะ ค่าความมั่นใจ `isPass` และจุดมือ |
+| `POST /api/quiz/check` | รับ JSON ของภาพในรูปแบบเดียวกัน และคืนโจทย์ปัจจุบัน สถานะ เช่น `PASSED` หรือ `LOW_CONFIDENCE` ค่าความมั่นใจ และจุดมือ |
+| `POST /api/learn/next` และ `POST /api/quiz/next` | เลื่อนลำดับของเซสชันไปคำหรือข้อถัดไป และแจ้งเมื่อครบหมวด |
+
+ดู schema ที่ [Swagger UI ของเว็บหลัก](http://127.0.0.1:8000/docs) หลังเปิดเซิร์ฟเวอร์ เส้นทางในตารางอ้างอิงจาก [โค้ดเรียก API ฝั่งเว็บ](web/static/js/api.js) และ [ตัวจัดการ API ฝั่งเซิร์ฟเวอร์](web/learning_api.py)
+
+## 4. การออกแบบเชิงวัตถุ (OOP)
+
+เว็บใช้คลาสแยกหน้าที่ระหว่างส่วนแสดงผล การจัดการบทเรียนและเซสชัน และการประมวลผลท่าทาง เมื่อเปิดเซิร์ฟเวอร์ `LearningAPI` ประกอบออบเจ็กต์ที่ใช้ร่วมกัน ได้แก่ `SignLanguageModel`, `LessonManager`, `ProgressTracker` และ `LessonSessions` แล้วผูกเมธอดเข้ากับเส้นทางของ FastAPI หน้าเว็บใช้ JavaScript modules และออบเจ็กต์ที่เก็บสถานะของกล้อง คำศัพท์ และผลสอบ
+
+| ส่วน | คลาส | หน้าที่และความสัมพันธ์ |
+| --- | --- | --- |
+| ฝั่งเบราว์เซอร์ | `CameraController` | ห่อหุ้มสตรีมกล้อง คำเป้าหมาย และการส่งภาพไว้ในฟิลด์ส่วนตัว เช่น `#stream` และ `#target` หน้าเรียนและหน้าสอบใช้เมธอดของออบเจ็กต์ `Camera` ตัวเดียวกันเพื่อกำหนดโหมด กำหนดคำ และรับผลกลับ [camera.js](web/static/js/camera.js) |
+| ฝั่งเบราว์เซอร์ | `Vocabulary`, `LearningProgress`, `QuizAttempt` | `Vocabulary` จัดการข้อมูลหมวดและเกณฑ์ผ่าน `LearningProgress` อ่านและบันทึกความคืบหน้า ส่วน `QuizAttempt` เก็บลำดับข้อและคำตอบของแต่ละรอบ พร้อมกันการบันทึกคำตอบซ้ำ [state.js](web/static/js/state.js) |
+| ฝั่งเซิร์ฟเวอร์ | `LearningAPI`, `LessonSessions` | `LearningAPI` รับคำขอและส่งต่องานไปยังออบเจ็กต์ที่รับผิดชอบ `LessonSessions` สร้างและค้นหาออบเจ็กต์ของโหมดเรียนกับโหมดสอบแยกตาม IP [learning_api.py](web/learning_api.py) · [sessions.py](backend/sessions.py) |
+| ฝั่งเซิร์ฟเวอร์ | `SignSession`, `LearningSession`, `QuizSession` | `LearningSession` และ `QuizSession` **สืบทอด** การเก็บหมวด ลำดับคำ และการเรียกโมเดลจาก `SignSession` โหมดเรียนเพิ่ม `evaluate_practice()` สำหรับบันทึกคำที่ฝึกผ่าน ส่วนโหมดสอบเพิ่ม `check_answer()` สำหรับตรวจข้อและบันทึกคำที่ตอบถูก [sessions.py](backend/sessions.py) |
+| ฝั่งเซิร์ฟเวอร์ | `LessonManager`, `Category`, `SignWord`, `ProgressTracker` | `LessonManager` สร้างออบเจ็กต์หมวด `Category` แต่ละหมวดเก็บออบเจ็กต์ `SignWord` ซึ่งค้นหาคลิปและตรวจเกณฑ์ของคำนั้น ส่วน `ProgressTracker` รับผิดชอบการอ่านและเขียนความคืบหน้ารายคำ [curriculum.py](backend/curriculum.py) · [tracker.py](backend/tracker.py) |
+| ส่วน AI | `SignLanguageModel`, `RecognitionStream`, `LandmarkTracker`, `SignPredictor` | `SignLanguageModel` ใช้ `SignPredictor` โหลดและรันโมเดลร่วมกัน และสร้าง `RecognitionStream` แยกตามเซสชัน แต่ละสตรีมมีตัวติดตามจุดและข้อมูลเฟรมของตัวเอง [ai_model.py](backend/ai_model.py) · [camera.py](tsl_core/camera.py) · [inference.py](tsl_core/inference.py) |
+
+ตัวอย่างเมื่อประเมินคำในโหมดเรียน `CameraController` ส่งภาพให้ `LearningAPI` ซึ่งเลือก `LearningSession` ของผู้ใช้ เมธอดที่สืบทอดจาก `SignSession` นำภาพและคำปัจจุบันไปให้ `SignLanguageModel` ประเมิน เมื่อคะแนนผ่าน `LearningSession` เรียก `ProgressTracker` ให้บันทึกรหัสคำ แล้วหน้าเว็บรับผลไปอัปเดตแถบคะแนนและสถานะคำ โหมดสอบใช้กระบวนการรู้จำร่วมกันผ่าน `QuizSession` และบันทึกผลเป็นคำที่ตอบถูกในข้อสอบ
+
+## 5. การฝึกโมเดลและผลการประเมิน
+
+โมเดลเริ่มต้นของเว็บคือ **Finger Geometry LSTM** ใน `bundle/tsl51_finger_geometry_bundle/` ฝึกกับข้อมูล landmark ของคำเดี่ยวจาก **TSL‑51** โดยแยกคลิปผู้เชี่ยวชาญสำหรับฝึกและตรวจสอบผลตามกลุ่มคลิปต้นฉบับ เพื่อให้คลิปต้นฉบับกับคลิปที่ดัดแปลงไม่อยู่คนละชุด ใช้ชุดผู้ใช้สำหรับเลือกโหมดฟีเจอร์และปรับ temperature กับเกณฑ์ความมั่นใจ แล้วประเมินผลบนชุดทดสอบหลังเลือกค่าเรียบร้อย [แหล่งข้อมูล TSL‑51](https://huggingface.co/datasets/Namonpas/thai-sign-language-tsl51/blob/main/README.md) · [Notebook ฝึกโมเดลหลัก](train_colab/train_tsl51_finger_geometry_colab.ipynb) · [รายละเอียดโมเดล](bundle/tsl51_finger_geometry_bundle/metadata.json)
+
+ชุดฝึกมี 7,479 คลิป ชุดตรวจสอบจากผู้เชี่ยวชาญ 201 คลิป ชุดปรับค่าจากผู้ใช้ 156 คลิป และชุดทดสอบ `tsl51_user` 391 คลิป โมเดลเริ่มต้นเลือก checkpoint จาก epoch 7 และได้ accuracy **99.00%** บนชุดตรวจสอบจากผู้เชี่ยวชาญ [รายการแบ่งข้อมูล](bundle/tsl51_finger_geometry_bundle/splits.csv) · [ผลชุดตรวจสอบ](bundle/tsl51_finger_geometry_bundle/ablation.csv)
+
+### ความแตกต่างของโมเดลทั้ง 4 แบบ
+
+ทั้งสี่โหมดใช้ landmark ชุดเดียวกันและฝึก LSTM แบบทิศทางเดียว 1 ชั้นแยกกัน โดยเปลี่ยนเฉพาะชุดฟีเจอร์ที่ส่งเข้า LSTM เมื่อเพิ่มฟีเจอร์ ขนาดอินพุตและจำนวนพารามิเตอร์เพิ่มขึ้น ส่วนทุกโหมดยังอ่านท่าตามลำดับ 30 เฟรมต่อคลิป
+
+| โหมด | ข้อมูลที่ใช้จำแนกท่า | ฟีเจอร์ต่อเฟรมที่เข้า LSTM | Macro-F1 ชุดปรับค่า |
+| --- | --- | ---: | ---: |
+| `coordinates` | พิกัด `x, y, z` ของ 54 จุดหลังปรับตามไหล่เมื่อมีข้อมูลเพียงพอ พร้อมตัวบอกว่าพบจุดใด | 216 | 32.24% |
+| `geometry` | เพิ่มตำแหน่งนิ้วเทียบข้อมือ มุมข้อนิ้วและศอก และระยะระหว่างคู่จุด เพื่อให้ข้อมูลรูปทรงในแต่ละเฟรมโดยตรง | 372 | 49.04% |
+| `geometry_motion` | เพิ่มการเปลี่ยนตำแหน่งของข้อมือและปลายนิ้วระหว่างเฟรมติดกัน เพื่อให้ข้อมูลการเคลื่อนไหวโดยตรง | 408 | 49.37% |
+| `geometry_motion_fingers` | เพิ่มความเหยียดของนิ้ว ทิศของนิ้วเทียบฝ่ามือ มุมโคนนิ้ว และระยะจากปลายนิ้วโป้งถึงปลายนิ้วอื่น เพื่อแยกรายละเอียดรูปมือ | 484 | **53.66%** |
+
+ทั้งสองโน้ตบุ๊กใช้ Macro-F1 ของชุดผู้เชี่ยวชาญเพื่อเลือก epoch ที่ดีที่สุดของแต่ละโหมด แล้วใช้ Macro-F1 ของ **ชุดปรับค่า 156 คลิป** เพื่อเปรียบเทียบโหมด ตารางผลทดสอบด้านล่างใช้ **ชุดทดสอบอีก 391 คลิป** และมีรายงานสำหรับสองโหมดที่ส่งออก [ผลเปรียบเทียบทั้งสี่โหมดและขั้นตอนฝึก](bundle/README.md) · [ผล Plain LSTM](bundle/tsl51_plain_lstm_bundle/ablation.csv) · [ผลทดลองฟีเจอร์นิ้ว](bundle/tsl51_finger_geometry_bundle/ablation.csv)
+
+### ผลชุดทดสอบผู้ใช้
+
+ผลด้านล่างมาจากชุดทดสอบผู้ใช้ 391 คลิป ครอบคลุม 52 คลาส
+
+| โมเดล | Accuracy แบบ top-1 | Macro-F1 แบบ top-1 | เกณฑ์คัดผล top-1 | Accuracy หลังใช้เกณฑ์ | Macro-F1 หลังใช้เกณฑ์ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Finger Geometry LSTM (`geometry_motion_fingers`) | **57.54%** | **55.60%** | 0.23 | **56.78%** | **56.12%** |
+| Plain LSTM (`geometry_motion`) | 54.48% | 53.86% | 0.15 | 53.20% | 52.84% |
+
+- **Accuracy** คือสัดส่วนคลิปที่ทายคลาสถูก ส่วน **Macro-F1** คือค่าเฉลี่ย F1 โดยให้น้ำหนักแต่ละคลาสเท่ากัน บนชุดทดสอบนี้ Finger Geometry ให้ accuracy แบบ top-1 สูงขึ้นประมาณ **3.07 จุดเปอร์เซ็นต์** เมื่อเทียบกับ Plain LSTM [ผล Finger Geometry](bundle/tsl51_finger_geometry_bundle/metrics.json) · [ผล Plain LSTM](bundle/tsl51_plain_lstm_bundle/metrics.json) · [กราฟผลโมเดลหลัก](bundle/tsl51_finger_geometry_bundle/results.png)
+- **เกณฑ์คัดผล 0.23** ของ Finger Geometry ใช้กับการจำแนกแบบเลือกคลาสที่มีความมั่นใจสูงสุด ถ้าคลาสอันดับหนึ่งได้ต่ำกว่าเกณฑ์ ผลจะถูกจัดเป็น `null_act` ส่วนเว็บเรียนดึงค่าของคลาสเป้าหมายจากคะแนนครบ 52 คลาส แล้วใช้ **เกณฑ์ผ่านรายคำ 50%** [การคัดผล top-1](tsl_core/inference.py) · [การให้คะแนนในเว็บ](backend/ai_model.py)
+- ผลทดสอบมาจากคลิปของผู้ทำท่าคนเดียวตามการแบ่งข้อมูลของชุดนี้ และวัดการจำแนกคลิปคำเดี่ยว คะแนนบนเว็บจากภาพสดอาจแตกต่างตามผู้ทำท่าและสภาพกล้อง ในชุดทดสอบ Finger Geometry หลังใช้เกณฑ์ 0.23 คลิป `null_act` **16 จาก 20 คลิป** ยังถูกทำนายเป็นรูปท่าอื่น เว็บจึงเหมาะกับการฝึกคำที่กำหนดไว้ทีละคำ โดยมีคลิปตัวอย่างประกอบ [ผลทำนายรายคลิป](bundle/tsl51_finger_geometry_bundle/tsl51_user_predictions.csv) · [ตารางความสับสนระหว่างคลาส](bundle/tsl51_finger_geometry_bundle/tsl51_user_confusion.csv)
+
+## 6. เครื่องมือทดสอบและเดโม
+
+| เครื่องมือ | ใช้ทำอะไร | วิธีเปิด |
+| --- | --- | --- |
+| โหมดจำลองของเว็บเรียน | ทดลองหน้าจอและสถานะ เช่น ยังไม่เห็นมือ ทำท่าผิด ใกล้ผ่าน และผ่าน โดยใช้ภาพและผลจำลอง | เปิด [mock.html](http://127.0.0.1:8000/mock.html) หลังเปิดเว็บหลัก |
+| เว็บทดสอบ Webcam API | ตรวจการส่งภาพหนึ่งช่วงท่า ดูเส้นข้อต่อมือผ่าน WebSocket และดู JSON ที่คืนคำทำนาย ความมั่นใจ และคะแนนคำเป้าหมาย | เปิดเซิร์ฟเวอร์ที่พอร์ต `8001` ตาม [คู่มือ Webcam API](webcam_demo/WEBCAM_API.md#เปิดใช้งาน) |
+| เดโมกล้องบนคอมพิวเตอร์ | เปิดกล้องในหน้าต่าง Tkinter หรือ OpenCV เพื่อดูผลทำนายสด หรือทดสอบคำเป้าหมายหลายรอบและบันทึกผลเป็น CSV | รัน `.\webcam_demo\run.ps1` จากโฟลเดอร์โปรเจกต์ [คู่มือเดโม](webcam_demo/README.md) |
+
+เว็บหลัก เว็บทดสอบ Webcam API และเดโมบนคอมพิวเตอร์ใช้โค้ดประมวลผลร่วมใน `tsl_core/` และโหลดโมเดล Finger Geometry จากชุดเดียวกันเป็นค่าเริ่มต้น [การตั้งค่าโมเดลและเวลา](tsl_core/config.py)
